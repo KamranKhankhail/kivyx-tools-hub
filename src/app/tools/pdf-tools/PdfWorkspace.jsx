@@ -23,7 +23,7 @@ export default function PdfWorkspace({ initialTool, search }) {
   return (
     <iframe ref={frame} title="ToolsHub PDF Tools"
       src={"/pdf-studio/index.html?" + query.toString()}
-      style={{ display: "block", width: "100%", height: "100dvh", border: 0 }}
+      style={{ display: "block", width: "100%", height: "100dvh", minHeight: "min(100vh, 24rem)", border: 0 }}
       referrerPolicy="same-origin"
     />
   );

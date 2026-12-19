@@ -94,34 +94,15 @@ export default function PasswordGeneratorClient() {
       return;
     }
 
-    // Apply easy-to-read filter if enabled
-    if (easyToRead) {
-      charset = charset.replace(new RegExp(`[${similarChars}]`, "g"), "");
+    if (excludeSimilar || easyToRead) {
+      charset = [...charset].filter(char => !similarChars.includes(char)).join("");
     }
-
+    const sample = new Uint32Array(1);
+    const limit = 0x100000000 - (0x100000000 % charset.length);
     let generatedPassword = "";
-    const charsetLength = charset.length;
-
-    // Create array with crypto-safe random values
-    const randomValues = new Uint32Array(length);
-    crypto.getRandomValues(randomValues);
-
     for (let i = 0; i < length; i++) {
-      // Use crypto-safe random index
-      const randomIndex = randomValues[i] % charsetLength;
-      let char = charset[randomIndex];
-
-      // Exclude similar characters if enabled (and not already filtered by easyToRead)
-      if (excludeSimilar && !easyToRead) {
-        let attempts = 0;
-        while (similarChars.includes(char) && attempts < 10) {
-          const newIndex = Math.floor(Math.random() * charsetLength);
-          char = charset[newIndex];
-          attempts++;
-        }
-      }
-
-      generatedPassword += char;
+      do { crypto.getRandomValues(sample); } while (sample[0] >= limit);
+      generatedPassword += charset[sample[0] % charset.length];
     }
 
     setPassword(generatedPassword);
@@ -229,10 +210,12 @@ export default function PasswordGeneratorClient() {
       <Paper
         elevation={24}
         sx={{
-          p: 3,
+          p: { mob: 2, sm: 3 },
           borderRadius: 4,
           boxShadow: "0px 10px 50px 0px #00000040",
-          width: "80%",
+          width: { mob: "calc(100% - 24px)", md: "80%" },
+          maxWidth: 1200,
+          minWidth: 0,
           display: "flex",
           flexDirection: "column",
           mb: "50px",
@@ -258,6 +241,7 @@ export default function PasswordGeneratorClient() {
         <TextField
           fullWidth
           value={password}
+          slotProps={{ htmlInput: { "aria-label": "Generated password", dir: "ltr" } }}
           variant="outlined"
           InputProps={{
             readOnly: true,
@@ -288,8 +272,8 @@ export default function PasswordGeneratorClient() {
           sx={{ mb: 2 }}
         />
 
-        <Stack direction="row" spacing={4}>
-          <Box sx={{ pr: isSmallScreen ? 0 : 1, flex: 1 }}>
+        <Stack direction={{ mob: "column", md: "row" }} spacing={{ mob: 2, md: 4 }}>
+          <Box sx={{ pr: isSmallScreen ? 0 : 1, flex: 1, minWidth: 0 }}>
             {/* Password Length */}
             <Box sx={{ mb: 2 }}>
               <Typography gutterBottom variant="body2" fontWeight="medium">

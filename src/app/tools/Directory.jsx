@@ -2,11 +2,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, FileText, Image, Wrench, Search } from "lucide-react";
+import { Appearance } from "./Appearance";
 import styles from "./directory.module.css";
 
 const tools = [
   ["PDF", "Edit PDF", "Edit existing text, save and reopen the result.", "pdf-tools?tool=edit-pdf", "document text annotation"],
-  ["PDF", "Merge PDFs", "Combine documents in the order you choose.", "merge-pdfs", "join combine"],
+  ["PDF", "Merge PDFs", "Combine documents in the order you choose.", "pdf-tools?tool=merge-pdf", "join combine"],
   ["PDF", "Compress PDF", "Make documents smaller for upload or email.", "pdf-tools?tool=compress-pdf", "reduce file size"],
   ["PDF", "Split PDFs", "Export selected pages as separate files.", "split-pdfs", "extract separate"],
   ["PDF", "Rotate PDF pages", "Turn pages to the correct orientation.", "rotate-pdf-pages", "spin"],
@@ -22,34 +23,74 @@ const tools = [
 ];
 const icons = {PDF: FileText, Images: Image, Utilities: Wrench};
 const groups = ["All", ...Object.keys(icons)];
-export default function Directory({initialSearch}) {
+const urTools = [
+  ["پی ڈی ایف میں ترمیم", "موجودہ متن بدلیں، فائل محفوظ کریں اور دوبارہ کھولیں۔"],
+  ["پی ڈی ایف فائلیں جوڑیں", "اپنی منتخب ترتیب میں دستاویزات کو ایک فائل میں جوڑیں۔"],
+  ["پی ڈی ایف کا سائز کم کریں", "اپ لوڈ یا ای میل کے لیے فائل چھوٹی کریں۔"],
+  ["پی ڈی ایف تقسیم کریں", "منتخب صفحات الگ فائلوں میں محفوظ کریں۔"],
+  ["پی ڈی ایف کے صفحات گھمائیں", "صفحات کو درست رخ پر لائیں۔"],
+  ["پی ڈی ایف کے صفحات حذف کریں", "دستاویز سے غیر ضروری صفحات نکالیں۔"],
+  ["اسکین سے متن نکالیں", "اسکین شدہ دستاویز میں انگریزی متن پہچانیں۔"],
+  ["پی ڈی ایف کے تمام ٹولز", "ترمیم، ترتیب اور تبدیلی کے تمام ٹولز دیکھیں۔"],
+  ["تصویر کا فارمیٹ بدلیں", "تصویروں کو عام فائل فارمیٹس میں تبدیل کریں۔"],
+  ["تصویر کا سائز کم کریں", "ایک ساتھ کئی تصویری فائلوں کا سائز کم کریں۔"],
+  ["کیو آر کوڈ بنائیں", "لنک، متن یا وائی فائی کے لیے کیو آر کوڈ بنائیں۔"],
+  ["پاس ورڈ بنائیں", "اکاؤنٹس کے لیے مضبوط پاس ورڈ بنائیں۔"],
+  ["اکائیاں تبدیل کریں", "لمبائی، وزن، درجۂ حرارت اور دوسری اکائیاں تبدیل کریں۔"],
+  ["قدرتی رنگوں کے مجموعے", "ڈیزائن کے لیے رنگوں کے خوبصورت مجموعے تلاش کریں۔"],
+];
+const messages = {
+  en: {kicker:"THE TOOL DIRECTORY",title:"The right tool, right away.",intro:"Find everyday tools for documents, images and quick tasks. No account needed.",search:"Search tools",placeholder:"Try “merge PDF” or “QR code”",filter:"Tool category",none:"No tools match that search.",clear:"Clear filters",language:"Directory language",labels:{All:"All", PDF:"PDF", Images:"Images", Utilities:"Utilities"},theme:{label:"Appearance",system:"System",light:"Light",dark:"Dark"}},
+  ur: {kicker:"ٹولز کی فہرست",title:"ضرورت کا ٹول فوراً پائیں۔",intro:"دستاویزات، تصویروں اور روزمرہ کے کاموں کے لیے ٹولز۔ اکاؤنٹ کی ضرورت نہیں۔",search:"ٹولز تلاش کریں",placeholder:"مثلاً پی ڈی ایف جوڑیں یا کیو آر کوڈ",filter:"ٹولز کی قسم",none:"اس تلاش سے کوئی ٹول نہیں ملا۔",clear:"فلٹر ختم کریں",language:"فہرست کی زبان",labels:{All:"سب", PDF:"پی ڈی ایف", Images:"تصویریں", Utilities:"روزمرہ ٹولز"},theme:{label:"ظاہری انداز",system:"سسٹم کے مطابق",light:"روشن",dark:"گہرا"}},
+};
+const fold = (s, lang) => s.normalize("NFKD").toLocaleLowerCase(lang).replace(/\p{M}/gu, "");
+export default function Directory({initialSearch, initialLocale}) {
   const [query, setQuery] = useState(initialSearch);
+  const [locale, setLocale] = useState(initialLocale);
   const [group, setGroup] = useState("All");
-  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  const matches = tools.filter(([category,name,description,,keywords]) => (group === "All" || category === group) &&
-    words.every(word => [category,name,description,keywords].join(" ").toLowerCase().includes(word)));
-  return <main className={styles.main}>
+  const m=messages[locale];
+  const words = fold(query, locale).trim().split(/\s+/).filter(Boolean);
+  const matches = tools.map((base,i) => {
+    const [category,name,description,path,keywords] = base;
+    const [label,summary] = locale === "ur" ? urTools[i] : [name,description];
+    return {category,label,summary,path,search:fold([category,m.labels[category],name,description,keywords,label,summary].join(" "),locale)};
+  }).filter(t => (group === "All" || t.category === group) && words.every(word => t.search.includes(word)));
+  function changeLocale(next) {
+    setLocale(next);
+    const url=new URL(window.location.href);
+    if(next==="en") url.searchParams.delete("lang"); else url.searchParams.set("lang",next);
+    window.history.replaceState(window.history.state,"",url.href);
+  }
+  const number = new Intl.NumberFormat(locale).format(matches.length);
+  return <main className={`th-experience ${styles.main}`} lang={locale} dir={locale==="ur"?"rtl":"ltr"}>
     <header className={styles.hero}>
-      <p className={styles.kicker}>THE TOOL DIRECTORY</p>
-      <h1>The right tool, right away.</h1>
-      <p>Find everyday tools for documents, images and quick tasks. No account needed.</p>
+      <div className={`th-controls ${styles.prefs}`}>
+        <Appearance labels={m.theme}/>
+        <label>{m.language}<select value={locale} onChange={e=>changeLocale(e.target.value)}>
+          <option value="en" lang="en">English</option><option value="ur" lang="ur">اردو</option>
+        </select></label>
+      </div>
+      <p className={styles.kicker}>{m.kicker}</p>
+      <h1>{m.title}</h1>
+      <p>{m.intro}</p>
+      {locale==="ur" && <p>فہرست اردو میں ہے۔ انفرادی ٹولز فی الحال انگریزی میں ہیں۔</p>}
       <label className={styles.search}><Search aria-hidden size={21}/>
-        <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Try “merge PDF” or “QR code”" aria-label="Search tools"/>
+        <input type="search" dir="auto" value={query} onChange={e=>setQuery(e.target.value)} placeholder={m.placeholder} aria-label={m.search}/>
       </label>
     </header>
     <div className={styles.controls}>
-      <div className={styles.filters} role="group" aria-label="Tool category">{groups.map(g=><button key={g} type="button" aria-pressed={g===group} onClick={()=>setGroup(g)}>{g}</button>)}</div>
-      <span role="status">{matches.length} {matches.length===1 ? "tool" : "tools"}</span>
+      <div className={styles.filters} role="group" aria-label={m.filter}>{groups.map(g=><button key={g} type="button" aria-pressed={g===group} onClick={()=>setGroup(g)}>{m.labels[g]}</button>)}</div>
+      <span role="status">{locale==="ur"?`${number} ٹولز`:`${number} ${matches.length===1?"tool":"tools"}`}</span>
     </div>
-    <div className={styles.grid}>{matches.map(([category,name,description,path])=>{
+    <div className={styles.grid}>{matches.map(({category,label,summary,path})=>{
       const Icon=icons[category];
       return <Link key={path} className={styles.card} href={"/tools/"+path}>
         <span className={styles.tile}><Icon aria-hidden size={21}/></span>
         <ArrowUpRight className={styles.arrow} aria-hidden size={19}/>
-        <span className={styles.category}>{category}</span>
-        <h2>{name}</h2><p>{description}</p>
+        <span className={styles.category}>{m.labels[category]}</span>
+        <h2>{label}</h2><p>{summary}</p>
       </Link>;
     })}</div>
-    {!matches.length && <div className={styles.empty}><p>No tools match that search.</p><button type="button" onClick={()=>{setQuery("");setGroup("All")}}>Clear filters</button></div>}
+    {!matches.length && <div className={styles.empty}><p>{m.none}</p><button type="button" onClick={()=>{setQuery("");setGroup("All")}}>{m.clear}</button></div>}
   </main>;
 }

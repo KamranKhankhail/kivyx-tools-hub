@@ -9,6 +9,7 @@ import {
   Chakra_Petch,
 } from "next/font/google";
 import "@/styles/global.css";
+import "../../public/ui/experience.css";
 import ThemeRegistry from "@/styles/ThemeRegistry";
 import NavigationWrapper from "@/components/common/NavigationWrapper";
 import PageLoader from "@/components/common/PageLoader";
@@ -72,7 +73,7 @@ const inter = Inter({
   variable: "--font-inter",
   display: "swap",
 });
-const TOOLSHUB_BASE_URL = "https://www.toolshub.kivyx.com";
+const TOOLSHUB_BASE_URL = "https://toolshub.kivyx.com";
 const KIVYX_MAIN_URL = "https://www.kivyx.com";
 const KIVYX_FAVICON_URL = "https://www.kivyx.com/favicon.ico";
 
@@ -125,7 +126,8 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head><script src="/ui/experience.js" defer /></head>
       <Head>
         <script
           type="application/ld+json"
@@ -148,7 +150,7 @@ export default function RootLayout({ children }) {
               },
               potentialAction: {
                 "@type": "SearchAction",
-                target: `${TOOLSHUB_BASE_URL}/search?q={search_term_string}`,
+                target: `https://toolshub.kivyx.com/tools?search={search_term_string}`,
                 "query-input": "required name=search_term_string",
               },
             }),
@@ -172,12 +174,6 @@ export default function RootLayout({ children }) {
             __html: JSON.stringify(speakableAEOToolshubHome),
           }}
         />
-        <script
-          async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-xxxxxxxxxxxx"
-          crossOrigin="anonymous"
-        />
-        <meta name="google-site-verification" content="YOUR_CODE" />
       </Head>
       <body
         className={`${chakraPetch.className} ${inter.variable} ${jaro.variable} ${geistSans.variable} ${geistMono.variable} antialiased ${roboto.variable} ${bebasNeue.variable} ${mulish.variable} `} // Add notoNastaliqUrdu.variable
@@ -187,6 +183,7 @@ export default function RootLayout({ children }) {
           <Suspense fallback={<PageLoader />}>
             <NavigationWrapper>
               <Stack
+                data-toolshub-shell
                 sx={{
                   background:
                     "radial-gradient(425.23% 208% at -81.08% -22.7%, rgba(255, 255, 255, 0.870588) 0%, rgba(175, 236, 255, 0.785294) 65.51%, rgba(204, 230, 230, 0.93) 100%)",

@@ -1,4 +1,16 @@
 "use client";
+
+function normalizeConversionNumber(value) {
+ const localized = new Intl.NumberFormat(undefined, {useGrouping:false});
+ const decimal = localized.formatToParts(1.1).find(part=>part.type==="decimal")?.value || ".";
+ const digits = Array.from({length:10}, (_,i)=>localized.format(i));
+ return value.replace(/[\u061C\u200E\u200F]/g, "").replaceAll("−","-").split("").map(ch=>{
+   if(ch===decimal)return ".";
+   const index=digits.indexOf(ch);
+   return index>=0?String(index):ch;
+ }).join("");
+}
+
 import React, { useState, useEffect, useCallback, useRef } from "react";
 
 import {
@@ -18,8 +30,27 @@ import theme from "@/styles/theme";
 import ThemeRegistry from "@/styles/ThemeRegistry";
 import moment from "moment-timezone";
 // API Configuration for Currency Converter
-const EXCHANGE_RATE_API_KEY = "07b08cdc2c129775d2b8f0c0"; // Your provided API key
-const EXCHANGE_RATE_API_BASE_URL = `https://v6.exchangerate-api.com/v6/${EXCHANGE_RATE_API_KEY}/latest/`;
+const CURRENCY_RATES_URL = "https://open.er-api.com/v6/latest/USD";
+let ratesCache;
+let ratesRequest;
+async function getCurrencyRates() {
+  if (ratesCache && ratesCache.expires > Date.now()) return ratesCache.data;
+  if (!ratesRequest) {
+    ratesRequest = fetch(CURRENCY_RATES_URL, {signal: AbortSignal.timeout(12000)})
+      .then(async response => {
+        if (!response.ok) throw new Error("Currency rates are unavailable.");
+        const payload = await response.json();
+        if (payload.result !== "success" || payload.base_code !== "USD" ||
+            !payload.rates || payload.rates.USD !== 1) throw new Error("Currency rates are unavailable.");
+        const rates = Object.fromEntries(Object.entries(payload.rates)
+          .filter(([code, value]) => /^[A-Z]{3}$/.test(code) && Number.isFinite(value) && value > 0));
+        const data = {rates, date: Number.isFinite(payload.time_last_update_unix) ? payload.time_last_update_unix * 1000 : null};
+        ratesCache = {data, expires: Math.min(Date.now() + 86400000, Math.max(Date.now()+3600000, (payload.time_next_update_unix || 0)*1000))};
+        return data;
+      }).finally(() => { ratesRequest = undefined; });
+  }
+  return ratesRequest;
+}
 
 // Helper to parse time strings (HH:MM) into Date objects
 const parseTime = (timeString) => {
@@ -6977,6 +7008,7 @@ export default function UniversalUnitConverterClient() {
   const [exchangeRates, setExchangeRates] = useState({});
   const [ratesLoading, setRatesLoading] = useState(false); // Set to false initially, only load when needed
   const [ratesError, setRatesError] = useState(null);
+  const [ratesDate, setRatesDate] = useState(null);
 
   // New state for Time Zone Converter
   const [timezones, setTimezones] = useState([]);
@@ -7147,6 +7179,20 @@ export default function UniversalUnitConverterClient() {
     [trigMode, inverseMode]
   );
 
+  useEffect(() => {
+    if (selectedCategory !== "Currency Converter") return;
+    let active = true;
+    setRatesLoading(true);
+    setRatesError(null);
+    getCurrencyRates().then(({ rates, date }) => {
+      if (!active) return;
+      setExchangeRates(rates);
+      setRatesDate(date);
+    }).catch(() => { if (active) setRatesError("Exchange rates are unavailable. Try again later."); })
+      .finally(() => { if (active) setRatesLoading(false); });
+    return () => { active = false; };
+  }, [selectedCategory]);
+
   // Effect for updating calculator results and fetching currency rates
   useEffect(() => {
     let intervalId;
@@ -7176,35 +7222,6 @@ export default function UniversalUnitConverterClient() {
       }
     } else {
       setCalculatorResult(null);
-    }
-
-    // Fetch currency rates when Currency Converter is selected
-    if (selectedCategory === "Currency Converter") {
-      const fetchRates = async () => {
-        setRatesLoading(true);
-        setRatesError(null);
-        try {
-          // Hardcode USD as the base for fetching, as per the example API call.
-          // The API returns conversion rates *from* the base currency (USD) to others.
-          const response = await fetch(`${EXCHANGE_RATE_API_BASE_URL}USD`);
-          const data = await response.json();
-
-          if (data.result === "success") {
-            setExchangeRates(data.conversion_rates);
-          } else {
-            setRatesError(
-              data["error-type"] || "Failed to fetch currency rates."
-            );
-            console.error("Error fetching currency rates:", data);
-          }
-        } catch (error) {
-          setRatesError("Network error or failed to fetch rates.");
-          console.error("Network error fetching currency rates:", error);
-        } finally {
-          setRatesLoading(false);
-        }
-      };
-      fetchRates();
     }
 
     // Fetch time zones when Time Zone Converter is selected
@@ -7827,9 +7844,9 @@ export default function UniversalUnitConverterClient() {
   // ... existing code ...
 
   return (
-    <div style={{ minHeight: "100vh", background: "#F5F7FA" }}>
+    <div className="th-unit-converter" style={{ minHeight: "100vh", background: "#F5F7FA" }}>
       {/* Header - Your Color Scheme */}
-      <div
+      <div className="th-unit-header"
         style={{
           background: "#fff",
           borderBottom: "1px solid #E5E7EB",
@@ -7841,7 +7858,7 @@ export default function UniversalUnitConverterClient() {
           zIndex: 1000,
         }}
       >
-        <div
+        <div className="th-unit-header-inner"
           style={{
             display: "flex",
             alignItems: "center",
@@ -7863,7 +7880,7 @@ export default function UniversalUnitConverterClient() {
               Universal Unit Converter
             </h1>
           </Stack>
-          <Box
+          <Box className="th-unit-header-search"
             sx={{
               display: "flex",
               flexDirection: "row",
@@ -7881,7 +7898,7 @@ export default function UniversalUnitConverterClient() {
             >
               {selectedCategory}
             </h2>
-            <div style={{ position: "relative", flex: "0 0 400px" }}>
+            <div className="th-unit-search-input" style={{ position: "relative", flex: "0 0 400px" }}>
               <Search
                 style={{
                   position: "absolute",
@@ -7914,7 +7931,7 @@ export default function UniversalUnitConverterClient() {
         </div>
       </div>
 
-      <div
+      <div className="th-unit-panels"
         style={{
           padding: "70px 16px 16px",
           display: "flex",
@@ -7923,7 +7940,7 @@ export default function UniversalUnitConverterClient() {
         }}
       >
         {/* Sidebar - Your Style */}
-        <div
+        <div className="th-unit-sidebar"
           style={{
             width: "320px",
             flexShrink: 0,
@@ -8068,8 +8085,8 @@ export default function UniversalUnitConverterClient() {
         </div>
 
         {/* Main Converter Panel */}
-        <div style={{ flex: 1 }}>
-          <div
+        <div className="th-unit-main" style={{ flex: 1, minWidth: 0 }}>
+          <div className="th-unit-card"
             style={{
               background: "#fff",
               borderRadius: "16px",
@@ -8079,6 +8096,12 @@ export default function UniversalUnitConverterClient() {
                 selectedCategory === "Scientific Calculator" ? "70%" : "100%",
             }}
           >
+            {selectedCategory === "Currency Converter" && (
+              <p style={{fontSize:"0.875rem",marginBlockEnd:"1rem"}}>
+                <a href="https://www.exchangerate-api.com" style={{textDecoration:"underline"}}>Rates by ExchangeRate-API</a>
+                {ratesDate ? ` · Updated ${new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeZone:"UTC"}).format(ratesDate)} UTC` : ""}
+              </p>
+            )}
             {currentConverter.type === "unit" ? (
               <>
                 {/* Value Input */}
@@ -8097,9 +8120,11 @@ export default function UniversalUnitConverterClient() {
                   <div style={{ position: "relative" }}>
                     <input
                       type="text"
+                      aria-label="Conversion value"
+                      inputMode="decimal"
                       value={value}
                       onChange={(e) => {
-                        const val = e.target.value;
+                        const val = normalizeConversionNumber(e.target.value);
                         if (val === "" || /^-?\d*\.?\d*e?-?\d*$/i.test(val)) {
                           setValue(val);
                         }
@@ -8148,7 +8173,7 @@ export default function UniversalUnitConverterClient() {
                     )}
                   </div>
                 </div>
-                <Stack
+                <Stack className="th-unit-selects"
                   direction="row"
                   spacing={2}
                   sx={{ alignItems: "end", my: "25px" }}
@@ -9006,7 +9031,7 @@ export default function UniversalUnitConverterClient() {
 
         {/* Results Table */}
         {currentConverter.type === "unit" && showAllResults && (
-          <div style={{ width: "390px", flexShrink: 0 }}>
+          <div className="th-unit-results" style={{ width: "390px", flexShrink: 0 }}>
             <div
               style={{
                 background: "#fff",

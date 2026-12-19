@@ -300,6 +300,13 @@ async function updatePreview(e,edits,commit,n){
 
 
 const $=id=>document.getElementById(id), icons=()=>window.lucide?.createIcons()
+const appearance=$('appearance')
+if(appearance){
+ const syncAppearance=()=>appearance.value=window.ToolsHubTheme?.mode||'system'
+ syncAppearance()
+ document.addEventListener('toolshub:theme',syncAppearance)
+ appearance.addEventListener('change',()=>window.ToolsHubTheme?.set(appearance.value))
+}
 const catalog=`Merge PDF|Combine multiple PDFs into one file.|combine|1
 Split PDF|Save each page as a separate PDF.|scissors|1
 Compress PDF|Reduce file size with image compression.|minimize-2|4
@@ -376,7 +383,7 @@ function choose(i){group=i;$('q').value='';render()}
 $('home').onclick=()=>choose(0);$('favs').onclick=()=>choose(5);$('q').oninput=render;render()
 const val=id=>$(id)?.value||'',num=id=>Number(val(id)),field=(id,label,v='',type='text')=>'<label>'+label+'<input id="'+id+'" type="'+type+'" value="'+v+'"></label>',select=(id,label,values)=>'<label>'+label+'<select id="'+id+'">'+values.map(v=>'<option>'+v+'</option>').join('')+'</select></label>'
 function clear(){if(url)URL.revokeObjectURL(url);$('out').replaceChildren();$('status').textContent=''}
-function showFiles(){clear();if(isStudio()&&job!==3){startDesk();return}if(job===3)startEditor(list[0]);$('files').replaceChildren();list.forEach((f,i)=>{let r=document.createElement('div');r.className='row';let s=document.createElement('span');s.textContent=f.name;r.append(s);for(let [t,a] of [['Earlier',()=>list.splice(i-1,0,list.splice(i,1)[0])],['Remove',()=>list.splice(i,1)]]){if(!i&&t==='Earlier')continue;let b=document.createElement('button');b.textContent=t;b.onclick=()=>{a();showFiles()};r.append(b)}$('files').append(r)})}
+function showFiles(){clear();if(isStudio()&&job!==3){startDesk();return}if(job===3)startEditor(list[0]);$('files').replaceChildren();list.forEach((f,i)=>{let r=document.createElement('div');r.className='row';let s=document.createElement('span');s.dir='auto';s.textContent=f.name;r.append(s);for(let [t,a] of [['Earlier',()=>list.splice(i-1,0,list.splice(i,1)[0])],['Remove',()=>list.splice(i,1)]]){if(!i&&t==='Earlier')continue;let b=document.createElement('button');b.textContent=t;b.onclick=()=>{a();showFiles()};r.append(b)}$('files').append(r)})}
 function add(fs){
 if(isStudio()&&Array.from(fs).some(f=>!($('pick').accept.split(',').some(x=>x.startsWith('.')?f.name.toLowerCase().endsWith(x):f.type===x||/\.(jpe?g|png)$/i.test(f.name))))){$('status').textContent='Choose '+supported(job).toLowerCase()+'.';return}
 if(fs.length)list=$('pick').multiple?[...list,...fs]:[fs[0]];showFiles()}
@@ -440,7 +447,7 @@ initDesk(i);$('modal').showModal()}
 function pages(s,n){if(s.trim().toLowerCase()==='all')return Array.from({length:n},(_,i)=>i)
 let total=0;return s.split(',').flatMap(r=>{let m=r.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/),a=+m?.[1],b=+(m?.[2]||a);if(!(a>=1&&b>=a&&b<=n))throw Error('Enter pages from 1 to '+n);check((total+=b-a+1)<=20000,'Select at most 20,000 pages.');return Array.from({length:b-a+1},(_,i)=>i+a-1)})}
 function check(ok,msg){if(!ok)throw Error(msg)}
-function save(data,ext){let blob=data instanceof Blob?data:new Blob([data],{type:ext==='pdf'?'application/pdf':'application/octet-stream'});url=URL.createObjectURL(blob);let a=document.createElement('a');a.href=url;a.className='download';a.download=nameFor(ext);a.textContent='Download '+ext.toUpperCase()+' · '+(blob.size/1024).toFixed(1)+' KB';$('out').append(a);$('status').textContent='Ready.';resultReady(blob,ext)}
+function save(data,ext){let blob=data instanceof Blob?data:new Blob([data],{type:ext==='pdf'?'application/pdf':'application/octet-stream'});url=URL.createObjectURL(blob);let a=document.createElement('a');a.href=url;a.className='download';a.download=nameFor(ext);a.textContent='Download '+ext.toUpperCase()+' · '+formatSize(blob.size);$('out').append(a);$('status').textContent='Ready.';resultReady(blob,ext)}
 const escapeXML=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 async function readPDF(f,password){let lib=await import(assets.pdf);lib.GlobalWorkerOptions.workerSrc=assets.worker;return lib.getDocument({data:await f.arrayBuffer(),password,isEvalSupported:false,useSystemFonts:true,useWasm:false}).promise}
 async function run(i,list){
@@ -544,7 +551,10 @@ return finish()}
 function box(W,H){let x=num('x'),y=num('y'),w=num('w'),h=num('h');check(x>=0&&y>=0&&x+w<=100&&y+h<=100&&(!$('w')||w>0)&&(!$('h')||h>0),'Check position and dimensions.');return [x*W/100,y*H/100,w*W/100,h*H/100]}
 $('go').onclick=async()=>{clear();if(desk){invalidate();$('modal').classList.add('working');$('studio').inert=true;$('details').inert=true;$('side').scrollTop=$('side').scrollHeight}$('status').textContent='Working…';$('go').disabled=true;$('close').disabled=true;$('modal').oncancel=e=>e.preventDefault();for(let id of ['drop','files','opts'])$(id).inert=true;try{await run(job,list)}catch(e){$('status').textContent=e.message||String(e)}finally{if(desk){$('modal').classList.remove('working');$('studio').inert=false;$('details').inert=false;$('percent').hidden=true;$('side').scrollTop=$('side').scrollHeight}for(let id of ['drop','files','opts'])$(id).inert=false;for(let id of ['password','again','keyfile'])if($(id))$(id).value='';$('go').disabled=$('close').disabled=false;$('modal').oncancel=null}}
 
-const isStudio=()=>!!$('studio'), formatSize=n=>n>1048576?(n/1048576).toFixed(2)+' MB':Math.max(.1,n/1024).toFixed(1)+' KB'
+const isStudio=()=>!!$('studio')
+const commonLocales=navigator.languages?.length?navigator.languages:undefined
+const sizeNumbers=[1,2].map(n=>new Intl.NumberFormat(commonLocales,{minimumFractionDigits:n,maximumFractionDigits:n}))
+const formatSize=n=>n>1048576?sizeNumbers[1].format(n/1048576)+' MB':sizeNumbers[0].format(Math.max(.1,n/1024))+' KB'
 const slug=i=>catalog[i][0].toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,'')
 const el=(tag,txt,cls)=>{const item=document.createElement(tag);if(txt!=null)item.textContent=txt;if(cls)item.className=cls;return item}
 const action=(label,fn,cls)=>{let item=el('button',label,cls);item.onclick=fn;return item}
@@ -576,7 +586,7 @@ function initDesk(i){
 }
 function fileRow(f,i){
  const r=el('div',null,'fileRow'),b=action(f.name,()=>showSource(i),'filename')
- b.title=f.name;b.append(el('small',formatSize(f.size)))
+ b.title=f.name;b.dir='auto';b.append(el('small',formatSize(f.size)))
  b.setAttribute('aria-current',String(i===desk.index&&!desk.result))
  r.append(b)
  if(i>0)r.append(action('Earlier',()=>moveFile(i,i-1)))

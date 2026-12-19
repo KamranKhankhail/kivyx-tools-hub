@@ -2,6 +2,12 @@ import { TOOLSHUB_BASE_URL } from "./toolshubSEO";
 
 export default function sitemap() {
   return [
+    {
+      url: TOOLSHUB_BASE_URL + "/tools/pdf-tools",
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
     // 🔹 Toolshub Homepage
     {
       url: `${TOOLSHUB_BASE_URL}/`,

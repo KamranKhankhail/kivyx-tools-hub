@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Browser assets copied from pinned build dependencies
+/public/pdf-studio/*.js
+!/public/pdf-studio/workspace.js
+/public/pdf-studio/*.mjs
+/public/pdf-studio/*.LICENSE.txt
+/public/pdf-studio/languages/

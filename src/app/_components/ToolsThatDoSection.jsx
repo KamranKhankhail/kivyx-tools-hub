@@ -257,6 +257,13 @@ const toolsThatDoMoreToolsData = [
     href: "/tools/nature-color-palette",
   },
   {
+    primaryText: "PDF Tools",
+    secondaryText:
+      "Edit text, organize pages, convert files and add visual signatures in your browser.",
+    icon: PdfMergeIcon,
+    href: "/tools/pdf-tools",
+  },
+  {
     primaryText: "Merge PDFs",
     secondaryText:
       "Easily combine multiple PDF files into one clean, organized document.",

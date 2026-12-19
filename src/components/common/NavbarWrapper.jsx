@@ -9,6 +9,7 @@ const NavbarWrapper = () => {
 
   // Add all routes where navbar should be hidden
   const hiddenRoutes = [
+    "/tools/pdf-tools",
     "/tools/merge-pdfs",
     "/tools/split-pdfs",
     "/tools/compress-pdfs",

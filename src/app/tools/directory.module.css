@@ -1,0 +1,17 @@
+.main{--ink:#09123a;--muted:#475569;max-width:1160px;margin:auto;padding:clamp(32px,6vw,78px) clamp(16px,4vw,44px);color:var(--ink);width:100%}
+.hero{border:1px solid #c8dddd;border-radius:28px;background:linear-gradient(120deg,#e4f5f1,#eef5ff 75%);padding:clamp(22px,5vw,56px);position:relative}
+.kicker,.category{font-size:.73rem;letter-spacing:.12em;font-weight:750;text-transform:uppercase;color:#166564}
+.hero h1{font-size:clamp(2.1rem,6vw,4rem);line-height:1.04;letter-spacing:-.05em;margin:12px 0}
+.hero>p:not(.kicker),.card p{color:var(--muted);line-height:1.5}
+.search{display:flex;gap:12px;align-items:center;border:1px solid #95b6ba;border-radius:13px;background:white;color:#166564;max-width:610px;padding:0 15px;margin-top:22px}
+.search input{line-height:1.5;padding:14px 0;flex:1;min-width:0;border:0;outline:none;background:transparent;color:var(--ink);font:inherit}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:24px 0 14px;color:var(--muted)}
+.filters{display:flex;gap:7px;flex-wrap:wrap}.filters button,.empty button{font:inherit;background:white;border:1px solid #c1cddc;padding:7px 14px;border-radius:999px;color:var(--ink);cursor:pointer}
+.filters button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,238px),1fr));gap:12px}
+.card{color:inherit;text-decoration:none;background:#fff;border:1px solid #d3e0e5;border-radius:17px;padding:17px;position:relative;min-height:167px;display:block}
+.card:hover{border-color:#398b87;box-shadow:0 4px 17px #174a5714}
+.card h2{margin:5px 0;font-size:1.13rem;font-weight:750;line-height:1.22}.card p{margin:0;font-size:.89rem}
+.tile{display:grid;place-items:center;margin-bottom:12px;width:40px;height:40px;background:#dff4ef;color:#166564;border-radius:10px}
+.arrow{position:absolute;right:14px;top:15px;color:#166564}.empty{text-align:center;padding:28px}
+.card:focus-visible,.filters button:focus-visible,.empty button:focus-visible,.search:focus-within{outline:3px solid #166564;outline-offset:3px}

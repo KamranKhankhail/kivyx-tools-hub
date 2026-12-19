@@ -314,6 +314,7 @@ import SearchIcon from "@/app/_components/icons/SearchIcon";
 const navItems = [
   { title: "Home", href: "/" },
   { title: "Tools", href: "/tools" },
+  { title: "PDF Tools", href: "/tools/pdf-tools" },
   // { title: "What's New", href: "/whats-new" },
 ];
 

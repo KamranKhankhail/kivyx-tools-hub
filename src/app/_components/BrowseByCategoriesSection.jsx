@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { Box, Stack, Typography } from "@mui/material"; // Import Stack and Typography
 import SectionMainHeading from "../../components/common/SectionMainHeading";
 import SectionMainPara from "../../components/common/SectionMainPara";
@@ -8,18 +9,19 @@ import PdfMergeIcon from "./icons/PdfMergeIcon";
 import Image from "next/image";
 const getResultsData = [
   {
-    primaryText: "PDF Tools – Merge, Split, Rotate, Extract & Delete",
+    primaryText: "PDF Tools",
     secondaryText:
-      "Handle all your PDF tasks in one place. Merge, split, rotate, and delete pages with simple, fast, and reliable tools:",
+      "Work with documents in your browser. Edit, convert and preview the results.",
     features: [
-      "Merge multiple PDFs into one organized file",
-      "Split PDFs into individual pages or custom ranges",
-      "Rotate PDF pages left, right, or 180°",
-      "Delete unwanted or blank pages from PDFs",
+      "Edit existing text and fill PDF forms",
+      "Merge, split and reorder pages",
+      "Convert images, text and documents",
+      "Annotate and add visual signatures",
     ],
     popularPicks:
-      "Try popular picks: Merge PDFs, Split PDFs, Rotate PDFs, Delete PDFs",
+      "Popular tools include Edit PDF, Merge PDF and Compress PDF.",
     icon: PdfMergeIcon,
+    href: "/tools/pdf-tools",
   },
 
   {
@@ -133,7 +135,7 @@ export default function BrowseByCategoriesSection() {
                 pb: "18px",
               }}
             >
-              {tool.primaryText}
+              {tool.href ? <Link href={tool.href} style={{ color: "inherit", textDecoration: "underline" }}>{tool.primaryText}</Link> : tool.primaryText}
             </Typography>{" "}
             <Typography
               component="p"

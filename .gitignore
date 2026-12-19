@@ -45,3 +45,4 @@ next-env.d.ts
 !/public/pdf-studio/workspace.js
 /public/pdf-studio/*.mjs
 /public/pdf-studio/*.LICENSE.txt
+/public/pdf-studio/languages/

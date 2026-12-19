@@ -21,6 +21,7 @@
     "@hookform/resolvers": "^5.2.2",
     "@mui/icons-material": "^7.3.4",
     "@mui/material": "^7.3.4",
+    "@tesseract.js-data/eng": "1.0.0",
     "busboy": "^1.6.0",
     "docx": "^9.5.1",
     "exceljs": "^4.4.0",

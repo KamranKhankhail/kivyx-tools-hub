@@ -14,6 +14,7 @@ const tools = [
   ["PDF", "OCR PDF", "Recognize English text in scanned documents.", "pdf-tools?tool=ocr-pdf", "recognize scan text"],
   ["PDF", "All PDF tools", "Explore the full editing, organizing and conversion workspace.", "pdf-tools", "form flatten watermark signature redact convert office word"],
   ["Images", "Image format converter", "Convert between common image formats.", "image-format-converter", "jpeg jpg png webp gif"],
+  ["Images", "Image compressor", "Reduce image file sizes in batches.", "image-compressor", "optimize jpeg webp png"],
   ["Utilities", "QR code generator", "Create QR codes for links, text or Wi-Fi.", "qr-code-generator", "qrcode barcode"],
   ["Utilities", "Password generator", "Generate strong passwords for your accounts.", "password-generator", "random secure generator"],
   ["Utilities", "Unit converter", "Convert length, weight, temperature and more.", "universal-unit-converter", "measurement calculate"],

@@ -398,7 +398,7 @@ if(i===47)h+=field('password','Current password','','password')
 if(i===48)h+='<p>Use an unsigned PDF, an X.509 certificate and a matching unencrypted PKCS#8 RSA key in PEM format. Use a trusted device. This invisible signature has no trusted timestamp or certificate chain validation.</p><label>Certificate<input style="display:block" id=certificate type=file></label><label>Private key<input style="display:block" id=keyfile type=file></label>'
 if(is(49,50))h+='<p>Preserves the appearance as images. Text is not editable. Mixed slide sizes are fitted to the first slide.</p>'
 if(i===51)h+='<p>Only for unchanged DOCX files made with ToolsHub’s layout export. Edits in Word are not imported.</p>'
-if(i===39)h+='<p>Provide English Tesseract data for offline use, or leave blank to download it. Your pages stay on this device.</p><label>Optional eng.traineddata or eng.traineddata.gz<input style="display:block" id=language type=file></label>'
+if(i===39)h+='<p>English recognition. The language model loads once requested; your PDF stays on this device.</p>'
 if(i===30)h+='<p>Review the exported file visually before sharing. The same information may appear elsewhere.</p>'
 if(is(1,7,8,9,10,11,12,13,19,37))h+=field('range','Pages in order, e.g. 1-3,5,7',is(9,19,37)?'':'all')
 if(is(52,6,20,28,29,30))h+=field('page',i===20?'Insert after page':'Page',1,'number')
@@ -467,9 +467,20 @@ if(is(0,34,42))check(i===0?list.length>=2:list.length===2,'Choose '+(i===0?'at l
 if(is(0,34)){let sets=[];for(let file of list){let src=await load(file);sets.push(await d.copyPages(src,src.getPageIndices()))}if(i===0)sets.flat().forEach(p=>d.addPage(p));else for(let j=0;j<Math.max(...sets.map(s=>s.length));j++)for(let s of sets)if(s[j])d.addPage(s[j]);return finish()}
 if(is(2,4,14,15,25,26,30,31,38,39,40,42,43,45,47,49,50)){
 let lines=[],worker,frames=[]
-if(i===39){const model=$('language').files[0];let timer;try{let data;if(model)data=await model.arrayBuffer();else{let response=await fetch('https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz',{signal:AbortSignal.timeout(45000)});check(response.ok,'Language download failed.');data=await response.arrayBuffer()}
-let start=Tesseract.createWorker([{code:'eng',data:new Uint8Array(data)}],1,{cacheMethod:'none',workerPath:assets.ocr,workerBlobURL:false,corePath:assets.core,errorHandler:e=>$('status').textContent=String(e)})
-worker=await Promise.race([start,new Promise((_,reject)=>{timer=setTimeout(()=>{start.then(w=>w.terminate()).catch(()=>{});reject(Error('OCR startup timed out.'))},45000)})])}catch(e){throw Error('OCR could not start. Check your connection or supply a valid English language file. '+(e.message||e))}finally{clearTimeout(timer)}}
+if(i===39){
+ let timer;
+ try{
+  const start=Tesseract.createWorker('eng',1,{
+   langPath:new URL('/pdf-studio/languages',location.origin).href,
+   cacheMethod:'none',workerPath:assets.ocr,workerBlobURL:false,corePath:assets.core,
+   errorHandler:()=>$('status').textContent='Could not load the OCR engine.'
+  });
+  worker=await Promise.race([start,new Promise((_,reject)=>{
+   timer=setTimeout(()=>{start.then(w=>w.terminate()).catch(()=>{});reject(Error('OCR startup timed out.'))},45000)
+  })]);
+ }catch(e){throw Error('OCR could not start. Reload the page and try again. '+(e.message||e))}
+ finally{clearTimeout(timer)}
+}
 try{for(let file of list){let src=await readPDF(file,i===47?val('password'):undefined),texts=[];try{
 if(i===45){let items=Object.values(await src.getAttachments()||{});check(items.length,'No embedded files found.');items.forEach((v,j)=>zip.file(j+'-'+v.filename.replace(/[\\/:]/g,'_'),v.content));return pack()}
 if(i===30)check(Number.isInteger(num('page'))&&num('page')>=1&&num('page')<=src.numPages,'Invalid page.')
@@ -818,7 +829,7 @@ function enhance(){
   nextFile={i:Number(s.value),f:new File([desk.blob],nameFor('pdf'),{type:'application/pdf'})}
   s.value='';$('modal').close()
  }
- for(let [i,[label]] of catalog.entries())if(![5,16,17,41,51].includes(i))$('continue').add(new Option(label,String(i)))
+ for(let [i,[label]] of catalog.entries())if(!unavailable.has(i)&&![5,16,17,41,51].includes(i))$('continue').add(new Option(label,String(i)))
  $('modal').addEventListener('close',()=>{
   if(nextFile){let {i,f}=nextFile;nextFile=null;openTool(i);add([f])}
   else if(window.parent!==window)parent.postMessage({pdfTool:''},location.origin)

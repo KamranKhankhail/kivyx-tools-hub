@@ -43,7 +43,7 @@ with sync_playwright() as pw:
  with tab.expect_download(timeout=90000) as dl: f.locator('#out a').click(timeout=85000)
  ocr=tmp/'ocr.txt'; dl.value.save_as(ocr);assert 'TOOLS HUB OCR TEST' in ocr.read_text(),ocr.read_text()
  print('PASS actual browser OCR of a raster scan using the self-hosted language model',flush=True)
- tab.set_viewport_size({'width':390,'height':844});open_path('/tools');expect(tab.get_by_label('Search tools')).to_be_visible();assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth')
+ tab.set_viewport_size({'width':390,'height':844});open_path('/tools');expect(tab.get_by_label('Search tools',exact=True)).to_be_visible();assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth')
  f=tool('edit-pdf','Edit PDF');expect(f.locator('#pickLabel')).to_be_visible()
  assert not errors,errors
  assert not [req.url for req in network if req.method in ('POST','PUT','PATCH')], [(r.method,r.url) for r in network if r.method not in ('GET','HEAD')]

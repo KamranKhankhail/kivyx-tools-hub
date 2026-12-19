@@ -237,7 +237,7 @@
 //         </MuiAppBar>
 
 //         {/* Mobile Nav */}
-//         <Collapse in={mobileOpen} timeout="auto" unmountOnExit>
+//         <Collapse id="toolshub-mobile-nav" in={mobileOpen} timeout="auto" unmountOnExit>
 //           <Box
 //             sx={{
 //               backgroundColor: "#ffffff",
@@ -394,7 +394,7 @@ export default function Navbar() {
   }, []);
 
   return (
-    <Box
+    <Box data-toolshub-navigation
       sx={{
         position: "fixed",
         top: 0,
@@ -481,6 +481,7 @@ export default function Navbar() {
             <TextField
               variant="outlined" // Use outlined variant for the border
               placeholder="Search..."
+              slotProps={{ htmlInput: { "aria-label": "Search ToolsHub" } }}
               sx={{
                 flex: "1",
                 display: { mob: "none", xs: "none", sm: "none", md: "flex" },
@@ -557,6 +558,9 @@ export default function Navbar() {
             </Stack>
             {/* Mobile Menu Icon */}
             <IconButton
+              aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+              aria-expanded={mobileOpen}
+              aria-controls="toolshub-mobile-nav"
               sx={{
                 display: { mob: "flex", xs: "flex", md: "flex", lg: "none" },
                 color: "#09123A",
@@ -569,7 +573,7 @@ export default function Navbar() {
         </MuiAppBar>
 
         {/* Mobile Nav */}
-        <Collapse in={mobileOpen} timeout="auto" unmountOnExit>
+        <Collapse id="toolshub-mobile-nav" in={mobileOpen} timeout="auto" unmountOnExit>
           <Box
             sx={{
               backgroundColor: "#ffffff",

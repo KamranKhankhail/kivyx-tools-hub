@@ -1,0 +1,37 @@
+body.th-experience{--ink:var(--th-text);--line:var(--th-line);--teal:var(--th-primary);background:var(--th-bg);color:var(--th-text)}
+body.th-experience header,body.th-experience dialog,body.th-experience .search,body.th-experience .card,
+body.th-experience #delivery,body.th-experience .archive,body.th-experience .textResult{background:var(--th-surface);border-color:var(--th-line);color:var(--th-text)}
+body.th-experience :is(input,button,select,textarea){color:var(--th-text);border-color:var(--th-line)}
+body.th-experience :is(input,select,textarea):not(.inlineEdit){background:var(--th-surface)}
+body.th-experience button:not(.primary,.active,.textTarget,.star,.filename){background:var(--th-surface)}
+body.th-experience :is(.primary,.active,.download,button.selected){background:var(--th-primary);color:var(--th-on-primary)}
+body.th-experience :is(p,footer,#hint,#totalBytes,#help,#info,#status,.filename small){color:var(--th-muted)}
+body.th-experience .hero{background:var(--th-hero);border-color:var(--th-line)}
+body.th-experience :is(#studio,#strip,#pasteboard,.viewHead,#knobs,#selectPages,#drop){background:var(--th-muted-bg);color:var(--th-text);border-color:var(--th-line)}
+body.th-experience :is(.filename[aria-current=true],#strip button.chosen){background:var(--th-muted-bg);color:var(--th-text)}
+body.th-experience :is(button,input,select,textarea,a,.drop):focus-visible{outline:3px solid var(--th-focus);outline-offset:2px}
+body.th-experience :is(#paper,#viewer .sheet,#paper .inlineEdit){background:#fff;color:#171b24;color-scheme:light}
+html[data-toolshub-theme="dark"] #brand svg [fill="#09123A"]{fill:#cfeef1}
+#brand span{white-space:normal}
+body.th-experience nav{height:auto;min-height:66px;gap:.65rem;flex-wrap:wrap;padding-block:.55rem}
+.pdfNavControls{display:flex;align-items:center;gap:.25rem .6rem;flex-wrap:wrap;min-inline-size:0;margin-inline-start:auto}
+.pdfNavControls a,.pdfNavControls button{min-height:44px;line-height:1.2}
+.pdfNavControls .siteDirectory{display:flex;align-items:center;color:var(--th-primary);padding-inline:.5rem;text-decoration:underline;text-underline-offset:.2em;font-size:.875rem}
+.pdfNavControls #home,.pdfNavControls #favs{margin:0}
+.pdfNavControls .th-controls label{flex-wrap:wrap}
+body.th-experience .card>button:first-child{background:transparent}
+.card h3,.card p,#toolHead h2,#help{overflow-wrap:anywhere}
+#close{inline-size:44px;block-size:44px}
+body.th-experience #delivery{padding-block-end:max(16px,env(safe-area-inset-bottom))}
+@media(max-width:620px) {
+ .pdfNavControls{margin-inline-start:0}
+ #studio{min-height:235px;height:min(57dvh,500px)}
+ #help{min-width:min(220px,100%)}
+ #workbench button,#studio button,#workbench select,#studio select{min-height:44px}
+ #workbench #current{min-height:44px}
+ .editing #opts{min-height:300px}
+}
+@media(max-height:450px) and (orientation:landscape) {
+ dialog.editing{height:100dvh;max-height:100dvh}
+ #pasteboard{min-height:130px}
+}

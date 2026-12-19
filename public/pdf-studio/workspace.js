@@ -552,7 +552,9 @@ function box(W,H){let x=num('x'),y=num('y'),w=num('w'),h=num('h');check(x>=0&&y>
 $('go').onclick=async()=>{clear();if(desk){invalidate();$('modal').classList.add('working');$('studio').inert=true;$('details').inert=true;$('side').scrollTop=$('side').scrollHeight}$('status').textContent='Working…';$('go').disabled=true;$('close').disabled=true;$('modal').oncancel=e=>e.preventDefault();for(let id of ['drop','files','opts'])$(id).inert=true;try{await run(job,list)}catch(e){$('status').textContent=e.message||String(e)}finally{if(desk){$('modal').classList.remove('working');$('studio').inert=false;$('details').inert=false;$('percent').hidden=true;$('side').scrollTop=$('side').scrollHeight}for(let id of ['drop','files','opts'])$(id).inert=false;for(let id of ['password','again','keyfile'])if($(id))$(id).value='';$('go').disabled=$('close').disabled=false;$('modal').oncancel=null}}
 
 const isStudio=()=>!!$('studio')
-const commonLocales=navigator.languages?.length?navigator.languages:undefined
+const commonLocales=Array.from(navigator.languages||[]).flatMap(tag=>{
+ try{return Intl.getCanonicalLocales(tag)}catch{return []}
+})
 const sizeNumbers=[1,2].map(n=>new Intl.NumberFormat(commonLocales,{minimumFractionDigits:n,maximumFractionDigits:n}))
 const formatSize=n=>n>1048576?sizeNumbers[1].format(n/1048576)+' MB':sizeNumbers[0].format(Math.max(.1,n/1024))+' KB'
 const slug=i=>catalog[i][0].toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,'')

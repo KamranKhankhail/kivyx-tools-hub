@@ -1,5 +1,6 @@
 """Synthetic responsive/theme/locale checks. Start the production build first."""
 import os
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -95,7 +96,8 @@ with TemporaryDirectory(prefix="toolshub-experience-") as tmp, sync_playwright()
     assert len(password)>=6 and not set(password).intersection("il1Lo0O")
     print(f"PASS {engine}: six legacy routes reflow at three widths, German decimal entry and password option", flush=True)
 
-    upstream = {"result":"success","base_code":"USD","rates":{"USD":1,"PKR":280,"EUR":0.9},"time_last_update_unix":1797667200,"time_next_update_unix":1797753600}
+    now = int(time.time())
+    upstream = {"result":"success","base_code":"USD","rates":{"USD":1,"PKR":280,"EUR":0.9},"time_last_update_unix":now-1800,"time_next_update_unix":now+84600}
     page.route("https://open.er-api.com/v6/latest/USD",lambda route: route.fulfill(json=upstream, headers={"Access-Control-Allow-Origin":"*"}))
     page.goto(base+"/tools/universal-unit-converter")
     page.get_by_placeholder('Search calculators like "Age"').fill("Currency Converter")

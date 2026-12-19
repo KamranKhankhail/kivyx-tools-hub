@@ -1,5 +1,13 @@
 "use client";
 
+function parseConversionNumber(input) {
+ const raw = input.trim();
+ if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(raw)) return null;
+ const value = Number(raw);
+ if (!Number.isFinite(value) || (value === 0 && /[1-9]/.test(raw.split(/e/i)[0]))) return null;
+ return value;
+}
+
 function normalizeConversionNumber(value) {
  const localized = new Intl.NumberFormat(undefined, {useGrouping:false});
  const decimal = localized.formatToParts(1.1).find(part=>part.type==="decimal")?.value || ".";
@@ -44,8 +52,13 @@ async function getCurrencyRates() {
             !payload.rates || payload.rates.USD !== 1) throw new Error("Currency rates are unavailable.");
         const rates = Object.fromEntries(Object.entries(payload.rates)
           .filter(([code, value]) => /^[A-Z]{3}$/.test(code) && Number.isFinite(value) && value > 0));
-        const data = {rates, date: Number.isFinite(payload.time_last_update_unix) ? payload.time_last_update_unix * 1000 : null};
-        ratesCache = {data, expires: Math.min(Date.now() + 86400000, Math.max(Date.now()+3600000, (payload.time_next_update_unix || 0)*1000))};
+        const date = Number.isFinite(payload.time_last_update_unix) ? payload.time_last_update_unix * 1000 : NaN;
+        const next = Number.isFinite(payload.time_next_update_unix) ? payload.time_next_update_unix * 1000 : NaN;
+        const expires = Math.min(date + 36 * 3600000, next + 90 * 60000);
+        if (!Number.isFinite(expires) || date > Date.now() + 300000 || expires <= Date.now())
+          throw new Error("Currency rates are stale or unavailable.");
+        const data = {rates, date, expires};
+        ratesCache = {data, expires};
         return data;
       }).finally(() => { ratesRequest = undefined; });
   }
@@ -7009,6 +7022,7 @@ export default function UniversalUnitConverterClient() {
   const [ratesLoading, setRatesLoading] = useState(false); // Set to false initially, only load when needed
   const [ratesError, setRatesError] = useState(null);
   const [ratesDate, setRatesDate] = useState(null);
+  const [ratesExpire, setRatesExpire] = useState(0);
 
   // New state for Time Zone Converter
   const [timezones, setTimezones] = useState([]);
@@ -7029,9 +7043,13 @@ export default function UniversalUnitConverterClient() {
   );
   const currentConverter = converters[selectedCategory];
 
-  const numValue = parseFloat(value) || 0;
+  const numValue = parseConversionNumber(value);
+  const unitInputInvalid = value.trim() !== "" && numValue === null;
+  const pendingCurrency = selectedCategory === "Currency Converter" &&
+    (ratesLoading || ratesError || ratesExpire <= Date.now() || Object.keys(exchangeRates).length === 0);
+  const canCalculateUnit = currentConverter.type === "unit" && numValue !== null && !pendingCurrency;
   const mainResult =
-    currentConverter.type === "unit"
+    canCalculateUnit
       ? convertValue(
           numValue,
           fromUnit,
@@ -7041,8 +7059,9 @@ export default function UniversalUnitConverterClient() {
         ) // Pass exchangeRates
       : null;
 
+  const hasUnitResult = typeof mainResult === "number" && Number.isFinite(mainResult);
   const allResults =
-    currentConverter.type === "unit"
+    canCalculateUnit
       ? currentConverter.units.map((unit) => ({
           unit,
           value: convertValue(
@@ -7052,7 +7071,7 @@ export default function UniversalUnitConverterClient() {
             selectedCategory,
             exchangeRates
           ),
-        }))
+        })).filter(item => typeof item.value === "number" && Number.isFinite(item.value))
       : [];
 
   // Reorder allResults for display in the right sidebar
@@ -7184,14 +7203,32 @@ export default function UniversalUnitConverterClient() {
     let active = true;
     setRatesLoading(true);
     setRatesError(null);
-    getCurrencyRates().then(({ rates, date }) => {
+    getCurrencyRates().then(({ rates, date, expires }) => {
       if (!active) return;
       setExchangeRates(rates);
       setRatesDate(date);
-    }).catch(() => { if (active) setRatesError("Exchange rates are unavailable. Try again later."); })
+      setRatesExpire(expires);
+    }).catch(() => {
+      if (!active) return;
+      setExchangeRates({});
+      setRatesDate(null);
+      setRatesExpire(0);
+      setRatesError("Exchange rates are unavailable. Try again later.");
+    })
       .finally(() => { if (active) setRatesLoading(false); });
     return () => { active = false; };
   }, [selectedCategory]);
+
+  useEffect(() => {
+    if (selectedCategory !== "Currency Converter" || !ratesExpire) return;
+    const expire = () => {
+      setExchangeRates({});
+      setRatesDate(null);
+      setRatesError("Exchange rates have expired. Reopen the converter to refresh.");
+    };
+    const timeout = setTimeout(expire, Math.max(0, ratesExpire - Date.now()));
+    return () => clearTimeout(timeout);
+  }, [selectedCategory, ratesExpire]);
 
   // Effect for updating calculator results and fetching currency rates
   useEffect(() => {
@@ -8100,6 +8137,7 @@ export default function UniversalUnitConverterClient() {
               <p style={{fontSize:"0.875rem",marginBlockEnd:"1rem"}}>
                 <a href="https://www.exchangerate-api.com" style={{textDecoration:"underline"}}>Rates by ExchangeRate-API</a>
                 {ratesDate ? ` · Updated ${new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeZone:"UTC"}).format(ratesDate)} UTC` : ""}
+                {" · Indicative rates, not bank quotes."}
               </p>
             )}
             {currentConverter.type === "unit" ? (
@@ -8122,13 +8160,11 @@ export default function UniversalUnitConverterClient() {
                       type="text"
                       aria-label="Conversion value"
                       inputMode="decimal"
+                      aria-invalid={unitInputInvalid}
+                      aria-describedby="th-unit-input-hint"
                       value={value}
-                      onChange={(e) => {
-                        const val = normalizeConversionNumber(e.target.value);
-                        if (val === "" || /^-?\d*\.?\d*e?-?\d*$/i.test(val)) {
-                          setValue(val);
-                        }
-                      }}
+                      maxLength={96}
+                      onChange={(e) => setValue(normalizeConversionNumber(e.target.value))}
                       className="border"
                       style={{
                         width: "100%",
@@ -8172,6 +8208,9 @@ export default function UniversalUnitConverterClient() {
                       </button>
                     )}
                   </div>
+                  <p id="th-unit-input-hint" style={{fontSize:"0.875rem", marginBlockStart:"0.5rem"}}>
+                    {unitInputInvalid ? "Enter a complete, finite number without thousands separators." : "Use a decimal separator, without thousands separators."}
+                  </p>
                 </div>
                 <Stack className="th-unit-selects"
                   direction="row"
@@ -8536,11 +8575,12 @@ export default function UniversalUnitConverterClient() {
                 }}
               >
                 {currentConverter.type === "unit"
-                  ? ratesLoading && selectedCategory === "Currency Converter"
-                    ? "Loading rates..."
-                    : ratesError && selectedCategory === "Currency Converter"
-                    ? ratesError
-                    : formatNumber(mainResult)
+                  ? <output aria-label="Conversion result" aria-live="polite">
+                    {numValue === null ? "—" :
+                      pendingCurrency ? ratesError || "Loading rates..." :
+                      hasUnitResult ? formatNumber(mainResult) :
+                      typeof mainResult === "string" ? mainResult : "Result is outside the supported range."}
+                    </output>
                   : selectedCategory === "Scientific Calculator"
                   ? calcResult !== null && calcResult !== "Error"
                     ? formatNumber(calcResult)
@@ -8605,9 +8645,7 @@ export default function UniversalUnitConverterClient() {
                   color: currentConverter.type === "unit" ? "#93C5FD" : "#fff", // Apply color to unit
                 }}
               >
-                {currentConverter.type === "unit" &&
-                !ratesLoading &&
-                !ratesError
+                {currentConverter.type === "unit" && hasUnitResult
                   ? toUnit
                   : ""}
               </div>
@@ -8628,7 +8666,7 @@ export default function UniversalUnitConverterClient() {
                 </div>
               )}
               {(currentConverter.type !== "unit" ||
-                (currentConverter.type === "unit" && mainResult)) &&
+                (currentConverter.type === "unit" && hasUnitResult)) &&
                 selectedCategory !== "Scientific Calculator" && (
                   <button
                     onClick={() => {

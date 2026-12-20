@@ -1,4 +1,5 @@
 "use client";
+import { applyPdfPageRotation, relativePageRotation } from "../../_shared/pdfPageRotation";
 import ToolsHubsIcon from "@/icons/ToolsHubsIcon";
 import theme from "@/styles/theme";
 import RotateLeftIcon from "@mui/icons-material/RotateLeft";
@@ -223,15 +224,12 @@ export default function SplitPdfsClient() {
     }
     try {
       const page = await file.pdfDoc.getPage(pageNum);
-      const rot = pageRotations[pageNum] || 0;
-      let vp = page.getViewport({ scale: 1 });
-      if (rot) {
-        vp = page.getViewport({ scale: 1, rotation: rot });
-      }
+      const rotation = relativePageRotation(page.rotate, pageRotations[pageNum] || 0);
+      const vp = page.getViewport({ scale: 1, rotation });
       const containerW = container.clientWidth - 64;
       const containerH = container.clientHeight - 64;
       const scale = Math.min(containerW / vp.width, containerH / vp.height, 2);
-      const scaledVp = page.getViewport({ scale, rotation: rot });
+      const scaledVp = page.getViewport({ scale, rotation });
       canvas.width = scaledVp.width;
       canvas.height = scaledVp.height;
       const ctx = canvas.getContext("2d");
@@ -317,7 +315,7 @@ export default function SplitPdfsClient() {
     setError(null);
     setDownloadUrls([]);
     try {
-      const { PDFDocument, degrees } = await import("pdf-lib"); // Added degrees here
+      const { PDFDocument } = await import("pdf-lib");
       const arrayBuffer = await file.file.arrayBuffer();
       const sourcePdf = await PDFDocument.load(arrayBuffer);
       const results = [];
@@ -350,10 +348,7 @@ export default function SplitPdfsClient() {
             );
             for (const idx of pageIndices) {
               const [copiedPage] = await newPdf.copyPages(sourcePdf, [idx]);
-              const rot = pageRotations[idx + 1] || 0;
-              if (rot) {
-                copiedPage.setRotation(degrees(rot));
-              }
+              applyPdfPageRotation(copiedPage, pageRotations[idx + 1] || 0);
               newPdf.addPage(copiedPage);
             }
             const bytes = await newPdf.save();
@@ -383,10 +378,7 @@ export default function SplitPdfsClient() {
             );
             for (const idx of pageIndices) {
               const [copiedPage] = await newPdf.copyPages(sourcePdf, [idx]);
-              const rot = pageRotations[idx + 1] || 0;
-              if (rot) {
-                copiedPage.setRotation(degrees(rot));
-              }
+              applyPdfPageRotation(copiedPage, pageRotations[idx + 1] || 0);
               newPdf.addPage(copiedPage);
             }
             const bytes = await newPdf.save();
@@ -412,10 +404,7 @@ export default function SplitPdfsClient() {
             const [copiedPage] = await newPdf.copyPages(sourcePdf, [
               pageNum - 1,
             ]);
-            const rot = pageRotations[pageNum] || 0;
-            if (rot) {
-              copiedPage.setRotation(degrees(rot));
-            }
+            applyPdfPageRotation(copiedPage, pageRotations[pageNum] || 0);
             newPdf.addPage(copiedPage);
           }
           const bytes = await newPdf.save();
@@ -430,10 +419,7 @@ export default function SplitPdfsClient() {
             const [copiedPage] = await newPdf.copyPages(sourcePdf, [
               pageNum - 1,
             ]);
-            const rot = pageRotations[pageNum] || 0;
-            if (rot) {
-              copiedPage.setRotation(degrees(rot));
-            }
+            applyPdfPageRotation(copiedPage, pageRotations[pageNum] || 0);
             newPdf.addPage(copiedPage);
             const bytes = await newPdf.save();
             const blob = new Blob([bytes], { type: "application/pdf" });
@@ -471,7 +457,7 @@ export default function SplitPdfsClient() {
 
     setError(null);
     try {
-      const { PDFDocument, degrees } = await import("pdf-lib");
+      const { PDFDocument } = await import("pdf-lib");
       const arrayBuffer = await file.file.arrayBuffer();
       const sourcePdf = await PDFDocument.load(arrayBuffer);
       const newPdf = await PDFDocument.create();
@@ -481,10 +467,7 @@ export default function SplitPdfsClient() {
       );
       for (const idx of pageIndices) {
         const [copiedPage] = await newPdf.copyPages(sourcePdf, [idx]);
-        const rot = pageRotations[idx + 1] || 0;
-        if (rot) {
-          copiedPage.setRotation(degrees(rot));
-        }
+        applyPdfPageRotation(copiedPage, pageRotations[idx + 1] || 0);
         newPdf.addPage(copiedPage);
       }
       const bytes = await newPdf.save();
@@ -510,15 +493,12 @@ export default function SplitPdfsClient() {
 
     setError(null);
     try {
-      const { PDFDocument, degrees } = await import("pdf-lib");
+      const { PDFDocument } = await import("pdf-lib");
       const arrayBuffer = await file.file.arrayBuffer();
       const sourcePdf = await PDFDocument.load(arrayBuffer);
       const newPdf = await PDFDocument.create();
       const [copiedPage] = await newPdf.copyPages(sourcePdf, [pageNum - 1]);
-      const rot = pageRotations[pageNum] || 0;
-      if (rot) {
-        copiedPage.setRotation(degrees(rot));
-      }
+      applyPdfPageRotation(copiedPage, pageRotations[pageNum] || 0);
       newPdf.addPage(copiedPage);
       const bytes = await newPdf.save();
       const blob = new Blob([bytes], { type: "application/pdf" });
@@ -541,7 +521,7 @@ export default function SplitPdfsClient() {
 
     try {
       await loadJsZip(); // Ensure JSZip is loaded
-      const { PDFDocument, degrees } = await import("pdf-lib");
+      const { PDFDocument } = await import("pdf-lib");
 
       let filesToZip = downloadUrls; // Use already processed files if available
 
@@ -580,10 +560,7 @@ export default function SplitPdfsClient() {
               );
               for (const idx of pageIndices) {
                 const [copiedPage] = await newPdf.copyPages(sourcePdf, [idx]);
-                const rot = pageRotations[idx + 1] || 0;
-                if (rot) {
-                  copiedPage.setRotation(degrees(rot));
-                }
+                applyPdfPageRotation(copiedPage, pageRotations[idx + 1] || 0);
                 newPdf.addPage(copiedPage);
               }
               const bytes = await newPdf.save();
@@ -614,10 +591,7 @@ export default function SplitPdfsClient() {
               );
               for (const idx of pageIndices) {
                 const [copiedPage] = await newPdf.copyPages(sourcePdf, [idx]);
-                const rot = pageRotations[idx + 1] || 0;
-                if (rot) {
-                  copiedPage.setRotation(degrees(rot));
-                }
+                applyPdfPageRotation(copiedPage, pageRotations[idx + 1] || 0);
                 newPdf.addPage(copiedPage);
               }
               const bytes = await newPdf.save();
@@ -644,10 +618,7 @@ export default function SplitPdfsClient() {
               const [copiedPage] = await newPdf.copyPages(sourcePdf, [
                 pageNum - 1,
               ]);
-              const rot = pageRotations[pageNum] || 0;
-              if (rot) {
-                copiedPage.setRotation(degrees(rot));
-              }
+              applyPdfPageRotation(copiedPage, pageRotations[pageNum] || 0);
               newPdf.addPage(copiedPage);
             }
             const bytes = await newPdf.save();
@@ -662,10 +633,7 @@ export default function SplitPdfsClient() {
               const [copiedPage] = await newPdf.copyPages(sourcePdf, [
                 pageNum - 1,
               ]);
-              const rot = pageRotations[pageNum] || 0;
-              if (rot) {
-                copiedPage.setRotation(degrees(rot));
-              }
+              applyPdfPageRotation(copiedPage, pageRotations[pageNum] || 0);
               newPdf.addPage(copiedPage);
               const bytes = await newPdf.save();
               const blob = new Blob([bytes], { type: "application/pdf" });
@@ -1979,6 +1947,7 @@ export default function SplitPdfsClient() {
                                       theme.palette.secondary.secondMain,
                                   }}
                                   className="p-1.5 rounded shadow cursor-pointer"
+                                  aria-label="Preview page"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     openPreview(idx);

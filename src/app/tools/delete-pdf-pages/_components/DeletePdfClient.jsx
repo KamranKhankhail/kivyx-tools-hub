@@ -4,7 +4,8 @@ import ToolsHubsIcon from "@/icons/ToolsHubsIcon";
 import theme from "@/styles/theme";
 import { Box, Button, IconButton, Stack, Tooltip } from "@mui/material";
 import Link from "next/link";
-import { degrees, PDFDocument } from "pdf-lib"; // Import PDFDocument from pdf-lib
+import { PDFDocument } from "pdf-lib";
+import { applyPdfPageRotation, relativePageRotation } from "../../_shared/pdfPageRotation";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import RotateLeftIcon from "@mui/icons-material/RotateLeft";
 import RotateRightIcon from "@mui/icons-material/RotateRight";
@@ -52,10 +53,10 @@ export default function DeletePdfClient() {
     });
   };
 
-  const generatePageThumbnail = async (pdfjsDoc, pageNum, rotation = 0) => {
+  const generatePageThumbnail = async (pdfjsDoc, pageNum) => {
     try {
       const page = await pdfjsDoc.getPage(pageNum);
-      const viewport = page.getViewport({ scale: 0.5, rotation });
+      const viewport = page.getViewport({ scale: 0.5 });
       const canvas = document.createElement("canvas");
       const ctx = canvas.getContext("2d");
       canvas.height = viewport.height;
@@ -108,15 +109,14 @@ export default function DeletePdfClient() {
         globalId: `${selectedFile.name}-${i + 1}`,
       }));
 
-      // Generate thumbnails for all pages (initially unrotated)
+      // Generate thumbnails in the source orientation
       setLoadingProgress(70);
       const initialThumbnails = {};
       for (let i = 0; i < newPages.length; i++) {
         const page = newPages[i];
         initialThumbnails[page.globalId] = await generatePageThumbnail(
           pdfjsDoc,
-          page.pageNum,
-          0 // Generate unrotated thumbnail
+          page.pageNum
         );
         
         // Update progress incrementally (70% to 95%)
@@ -288,13 +288,9 @@ export default function DeletePdfClient() {
     try {
       // Use pdfjsDoc for rendering
       const page = await file.pdfjsDoc.getPage(pageRef.pageNum);
-      const effectiveRotation =
-        (pageRotations[pageRef.globalId] || 0) + globalRotation; // Add global rotation
-
-      let viewport = page.getViewport({ scale: 1 });
-      if (effectiveRotation) {
-        viewport = page.getViewport({ scale: 1, rotation: effectiveRotation });
-      }
+      const delta = (pageRotations[pageRef.globalId] || 0) + globalRotation;
+      const rotation = relativePageRotation(page.rotate, delta);
+      const viewport = page.getViewport({ scale: 1, rotation });
 
       const containerW = container.clientWidth - 64;
       const containerH = container.clientHeight - 64;
@@ -305,7 +301,7 @@ export default function DeletePdfClient() {
       );
       const scaledViewport = page.getViewport({
         scale,
-        rotation: effectiveRotation,
+        rotation,
       });
 
       canvas.width = scaledViewport.width;
@@ -384,11 +380,8 @@ export default function DeletePdfClient() {
         const [copiedPage] = await newPdfDoc.copyPages(originalPdfLibDoc, [
           pageRef.pageNum - 1,
         ]);
-        const effectiveRotation =
-          (pageRotations[pageRef.globalId] || 0) + globalRotation;
-        if (effectiveRotation) {
-          copiedPage.setRotation(degrees(effectiveRotation));
-        }
+        const delta = (pageRotations[pageRef.globalId] || 0) + globalRotation;
+        applyPdfPageRotation(copiedPage, delta);
         newPdfDoc.addPage(copiedPage);
       }
 

@@ -672,12 +672,12 @@ export default function RotatePdfClient() {
   return (
     <div className="" style={{ background: theme.palette.ui.pageBackground }}>
       {/* Header */}
-      <div className="w-full bg-white border-b border-gray-200 px-6 py-2 flex flex-col fixed z-[1000]">
+      <div className="w-full bg-white border-b border-gray-200 px-6 py-2 flex flex-col fixed z-[1000] th-legacy-pdf-toolbar">
         <Stack
           direction="row"
           sx={{ justifyContent: "space-between", gap: "20px" }}
         >
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 th-legacy-pdf-brand">
             <Box component={Link} href="/" sx={{ cursor: "pointer" }}>
               <ToolsHubsIcon width="147" />
             </Box>
@@ -691,6 +691,7 @@ export default function RotatePdfClient() {
           {file && (
             <Stack
               direction="row"
+              className="th-legacy-pdf-actions"
               sx={{
                 alignItems: "center",
                 justifyContent: "space-between",
@@ -786,7 +787,7 @@ export default function RotatePdfClient() {
                 onClick={handleDownload}
                 disabled={processingPdf || loadingFile || pages.length === 0}
                 style={{ background: theme.palette.primary.main }}
-                className="text-white px-12 py-3 rounded-[12px] text-xl font-semibold disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-[20px] cursor-pointer"
+                className="th-legacy-pdf-primary text-white px-12 py-3 rounded-[12px] text-xl font-semibold disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-[20px] cursor-pointer"
               >
                 {processingPdf ? (
                   <>
@@ -823,7 +824,7 @@ export default function RotatePdfClient() {
       </div>
 
       <div
-        className={`max-w-8xl mx-auto p-2 mt-[80px]`}
+        className={`max-w-8xl mx-auto p-2 mt-[80px] th-legacy-pdf-content`}
       >
         <div className="border-2 border-dashed border-[#1fd5e9] rounded-[22px] min-h-[100vh] bg-white p-6 flex flex-wrap gap-8 items-start">
           {renderMainContent()}

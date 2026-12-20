@@ -831,12 +831,12 @@ export default function SplitPdfsClient() {
       }}
     >
       {/* Header */}
-      <div className="w-full bg-white border-b border-gray-200 px-6 py-4 fixed z-[1000]">
+      <div className="w-full bg-white border-b border-gray-200 px-6 py-4 fixed z-[1000] th-legacy-pdf-toolbar">
         <Stack
           direction="row"
           sx={{ justifyContent: "space-between", gap: "20px" }}
         >
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 th-legacy-pdf-brand">
             <Box component={Link} href="/" sx={{ cursor: "pointer" }}>
               <ToolsHubsIcon width="147" />
             </Box>
@@ -850,6 +850,7 @@ export default function SplitPdfsClient() {
           {file && (
             <Stack
               direction="row"
+              className="th-legacy-pdf-actions"
               sx={{
                 alignItems: "center",
                 justifyContent: "space-between",
@@ -1028,7 +1029,7 @@ export default function SplitPdfsClient() {
                   background: theme.palette.primary.main,
                   color: "#fff",
                 }}
-                className="px-8 py-3 rounded-xl text-lg font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
+                className="th-legacy-pdf-primary px-8 py-3 rounded-xl text-lg font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
                 sx={{
                   animation: isSplitButtonBlinking
                     ? "blink 1s linear 3"
@@ -1052,7 +1053,7 @@ export default function SplitPdfsClient() {
               background: "#ecfdf5",
               borderColor: theme.palette.primary.main,
             }}
-            className="mt-4 border px-4 py-3 rounded flex flex-col gap-3"
+            className="mt-4 border px-4 py-3 rounded flex flex-col gap-3 th-legacy-pdf-split-results"
           >
             <div className="flex justify-between items-center">
               <h3
@@ -1150,6 +1151,7 @@ export default function SplitPdfsClient() {
 
       {/* === MAIN CONTENT AREA === */}
       <div
+        className="th-legacy-pdf-content th-legacy-pdf-split-content"
         style={{
           height: `calc(100vh - ${
             downloadUrls.length > 0 ? "180px" : "120px"
@@ -1257,6 +1259,7 @@ export default function SplitPdfsClient() {
         ) : (
           <Stack
             direction="row"
+            className="th-legacy-pdf-split-layout"
             spacing={2}
             sx={{
               width: "100%",
@@ -1897,7 +1900,7 @@ export default function SplitPdfsClient() {
                     ))}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-8">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-8 th-legacy-pdf-page-grid">
                     {pages.map((pageNum, idx) => {
                       const isSelected = selectedPages.has(pageNum);
                       const rotation = pageRotations[pageNum] || 0;

@@ -43,3 +43,29 @@ html[data-toolshub-theme="dark"] body:has(main.th-experience) [data-toolshub-nav
  .th-unit-selects{flex-direction:column!important;align-items:stretch!important;gap:.5rem}
  .th-unit-selects>*{margin:0!important}
 }
+
+/* Direct PDF routes: keep the work controls in flow at narrow widths. */
+@media(max-width:1199px){
+ .th-legacy-pdf-toolbar{position:relative!important;z-index:auto!important;padding:12px!important}
+ .th-legacy-pdf-toolbar>div:first-child,.th-legacy-pdf-actions,.th-legacy-pdf-actions .flex{
+  flex-wrap:wrap!important;gap:8px!important;min-width:0
+ }
+ .th-legacy-pdf-brand{min-width:0;max-width:100%;gap:10px!important}
+ .th-legacy-pdf-brand h1{min-width:0!important;font-size:clamp(1rem,4vw,1.5rem);overflow-wrap:anywhere}
+ .th-legacy-pdf-brand>a svg{width:min(8rem,40vw);height:auto}
+ .th-legacy-pdf-actions>div{flex-wrap:wrap!important;gap:8px!important;min-width:0;max-width:100%}
+ .th-legacy-pdf-primary{min-height:44px;max-width:100%;padding-inline:16px!important;font-size:1rem!important}
+ .th-legacy-pdf-content{margin-top:0!important}
+ .th-legacy-pdf-split-content{height:auto!important;overflow:visible!important;margin:8px!important}
+ .th-legacy-pdf-split-layout{height:auto!important;min-width:0}
+ .th-legacy-pdf-split-layout>div{min-width:0;overflow-wrap:anywhere}
+ .th-legacy-pdf-split-content input{min-width:0;max-width:100%}
+ .th-legacy-pdf-split-results>div:first-child{flex-wrap:wrap;gap:8px}
+}
+@media(max-width:767px){
+ .th-legacy-pdf-split-layout{flex-direction:column!important;gap:12px}
+ .th-legacy-pdf-split-layout>div{width:100%!important;margin:0!important}
+ .th-legacy-pdf-split-layout>div>div{height:auto!important;overflow:visible!important;padding:12px!important}
+ .th-legacy-pdf-page-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))!important;gap:16px!important}
+ .th-legacy-pdf-page-grid>div{max-width:100%}
+}

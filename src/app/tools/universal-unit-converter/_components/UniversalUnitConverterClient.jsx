@@ -8138,6 +8138,7 @@ export default function UniversalUnitConverterClient() {
                 <a href="https://www.exchangerate-api.com" style={{textDecoration:"underline"}}>Rates by ExchangeRate-API</a>
                 {ratesDate ? ` · Updated ${new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeZone:"UTC"}).format(ratesDate)} UTC` : ""}
                 {" · Indicative rates, not bank quotes."}
+                <br />Your amount and selected currencies are not sent to the provider.
               </p>
             )}
             {currentConverter.type === "unit" ? (

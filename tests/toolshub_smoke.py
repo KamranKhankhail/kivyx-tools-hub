@@ -24,10 +24,10 @@ with sync_playwright() as pw:
  expect(tab.get_by_role('main').get_by_role('heading',name='QR code generator')).to_be_visible()
  expect(tab.get_by_role('main').get_by_role('heading',name='Edit PDF')).to_have_count(0)
  print('PASS existing routes, directory query and filter',flush=True)
- open_path('/tools/pdf-tools'); f=tab.frame_locator('iframe'); cards=f.locator('#grid .card > button:first-child'); expect(cards).to_have_count(50)
- for i in range(50):
+ open_path('/tools/pdf-tools'); f=tab.frame_locator('iframe'); cards=f.locator('#grid .card > button:first-child'); expect(cards).to_have_count(53)
+ for i in range(53):
   label=cards.nth(i).locator('h3').inner_text(); cards.nth(i).click(); expect(f.locator('#title')).to_have_text(label); expect(f.locator('#pickLabel')).to_be_visible(); f.locator('#close').click(); expect(f.locator('#modal')).not_to_be_visible()
- print('PASS all 50 exposed tools open and close',flush=True)
+ print('PASS all 53 exposed tools open and close',flush=True)
  f=tool('merge-pdf','Merge PDF'); f.locator('#pick').set_input_files([tmp/'one.pdf',tmp/'two.pdf'])
  f.locator('#go').click()
  with tab.expect_download() as dl: f.locator('#out a').click()

@@ -348,7 +348,7 @@ Split by range|Create a PDF per comma-separated range.|split|1
 PDF to HTML|Save extracted text as a web page.|code|3
 OCR PDF|Recognize English scans into text.|scan-text|3
 PDF to Word|Export extracted text as a DOCX file.|file-output|3
-Word to PDF|Convert DOCX paragraph text to PDF.|file-input|3
+Word to PDF|Convert plain DOCX text, not the original layout.|file-input|3
 Compare PDFs|Compare extracted text by page, not images or layout.|columns-2|4
 PDF to CSV|Export page and line text for spreadsheets.|table|3
 Add attachment|Embed another file inside a PDF.|paperclip|2
@@ -465,7 +465,8 @@ if(i===16||i===41)h+=select('textFont','Typeface',['Helvetica','Times-Roman','Co
 if(is(2,25,26,47))h+='<p>Output will be image-only. Text selection, links and form behavior will be lost.</p>'+select('scale','Resolution in DPI',i===2?[96,72,144]:[144,96,216])
 if(i===30)h+=select('scale','Resolution in DPI',[144,96,216])+'<p id=redactionScope>This masks one area on one page and creates an image-only copy of every page. Text selection, links and form fields will be lost. Check all pages for repeated information before sharing, and keep the original.</p>'
 if(is(16,41,52,11,33))h+='<p>Use standard Western European text. Unsupported characters may fail.</p>'
-if(is(40,41,43,42))h+='<p>Text only. Layout, images and scanned content are excluded.</p>'
+if(is(40,43,42))h+='<p>Text only. Layout, images and scanned content are excluded.</p>'
+if(i===41)h+='<p>Plain text only. For original layout, images, or languages such as Urdu, use Word’s own PDF export.</p>'
 $('opts').innerHTML=h
 if(is(46,47)){
  $('password').autocomplete=i===46?'new-password':'off'
@@ -482,6 +483,20 @@ function pages(s,n){if(s.trim().toLowerCase()==='all')return Array.from({length:
 let total=0;return s.split(',').flatMap(r=>{let m=r.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/),a=+m?.[1],b=+(m?.[2]||a);if(!(a>=1&&b>=a&&b<=n))throw Error('Enter pages from 1 to '+n);check((total+=b-a+1)<=20000,'Select at most 20,000 pages.');return Array.from({length:b-a+1},(_,i)=>i+a-1)})}
 function check(ok,msg){if(!ok)throw Error(msg)}
 function save(data,ext){let blob=data instanceof Blob?data:new Blob([data],{type:ext==='pdf'?'application/pdf':'application/octet-stream'});url=URL.createObjectURL(blob);let a=document.createElement('a');a.href=url;a.className='download';a.download=nameFor(ext);a.textContent='Download '+ext.toUpperCase()+' · '+formatSize(blob.size);$('out').append(a);$('status').textContent='Ready.';resultReady(blob,ext)}
+const wordNamespaces=new Set(['http://schemas.openxmlformats.org/wordprocessingml/2006/main','http://purl.oclc.org/ooxml/wordprocessingml/main'])
+const wordRevisions=new Set(('ins del delText delInstrText moveFrom moveTo moveFromRangeStart moveFromRangeEnd moveToRangeStart moveToRangeEnd customXmlInsRangeStart customXmlInsRangeEnd customXmlDelRangeStart customXmlDelRangeEnd customXmlMoveFromRangeStart customXmlMoveFromRangeEnd customXmlMoveToRangeStart customXmlMoveToRangeEnd pPrChange rPrChange sectPrChange tblPrChange tblPrExChange tblGridChange trPrChange tcPrChange cellIns cellDel cellMerge numberingChange').split(' '))
+const wordConflictRevisions=new Set(('conflictIns conflictDel customXmlConflictInsertionRangeStart customXmlConflictInsertionRangeEnd customXmlConflictDeletionRangeStart customXmlConflictDeletionRangeEnd').split(' '))
+function cleanWordText(xml){
+ const doc=new DOMParser().parseFromString(xml,'application/xml'),root=doc.documentElement,ns=root?.namespaceURI
+ check(!doc.doctype&&root?.localName==='document'&&wordNamespaces.has(ns),'This file is not a supported Word document.')
+ const body=Array.from(root.children).find(n=>n.namespaceURI===ns&&n.localName==='body')
+ check(body,'This Word document has no readable main content.')
+ const hasRevision=Array.from(body.getElementsByTagName('*')).some(n=>
+  wordNamespaces.has(n.namespaceURI)&&wordRevisions.has(n.localName)||
+  n.namespaceURI==='http://schemas.microsoft.com/office/word/2010/wordml'&&wordConflictRevisions.has(n.localName))
+ check(!hasRevision,'This file contains tracked changes. In Word, accept or reject them, then save a clean copy and try again.')
+ return Array.from(body.getElementsByTagNameNS(ns,'p'),p=>p.textContent).join('\n')
+}
 const escapeXML=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 async function readPDF(f,password){let lib=await import(assets.pdf);lib.GlobalWorkerOptions.workerSrc=assets.worker;return lib.getDocument({data:await f.arrayBuffer(),password,isEvalSupported:false,useSystemFonts:true,useWasm:false}).promise}
 async function run(i,list){
@@ -527,8 +542,14 @@ if(i===46||i===48){
 }
 if(i===51){let z=await JSZip.loadAsync(f),manifest=z.file('word/folio.json');check(manifest,'Use an original ToolsHub layout DOCX.');let info=JSON.parse(await manifest.async('string'));check(Array.isArray(info)&&info.length<=1000,'Invalid layout.');for(let [name,w,h] of info){check(name.startsWith('word/media/')&&w>0&&h>0&&w<=14400&&h<=14400,'Invalid page.');let m=await d.embedPng(await z.file(name).async('uint8array'));d.addPage([w,h]).drawImage(m,{width:w,height:h})}return finish()}
 if(is(5,17)){for(let file of list){let m=await img(file),pad=num('padding'),auto=m.scaleToFit(595,842),[w,h]=val('paper')==='Letter'?[612,792]:val('paper')==='A4'?[595,842]:[auto.width+2*pad,auto.height+2*pad],size=m.scaleToFit(w-2*pad,h-2*pad);d.addPage([w,h]).drawImage(m,{...size,x:(w-size.width)/2,y:(h-size.height)/2})}return finish()}
-if(is(16,41)){let str;if(i===16)str=await f.text();else{let z=await JSZip.loadAsync(f),xml=await z.file('word/document.xml').async('string');str=Array.from(new DOMParser().parseFromString(xml,'application/xml').getElementsByTagNameNS('*','p'),p=>p.textContent).join('\n')}
-let font=await d.embedFont(val('textFont')||'Helvetica'),pt=num('pointSize')||12,p,y=0;for(let l of str.replaceAll('\r','').replaceAll('\t','    ').split('\n')){do{if(y<45){p=d.addPage();y=790}let k=Math.min(l.length,100);while(font.widthOfTextAtSize(l.slice(0,k),pt)>505)k--;p.drawText(l.slice(0,k),{x:42,y,font,size:pt});y-=pt+5;l=l.slice(k)}while(l)}return finish()}
+if(is(16,41)){let str;if(i===16)str=await f.text();else{let z=await JSZip.loadAsync(f),part=z.file('word/document.xml');check(part,'Choose a supported Word document (.docx).');str=cleanWordText(await part.async('string'))}
+let font=await d.embedFont(val('textFont')||'Helvetica'),pt=num('pointSize')||12,p,y=0
+const textLines=str.replaceAll('\r','').replaceAll('\t','    ').split('\n')
+if(i===41){
+ const chars=new Set(font.getCharacterSet())
+ check(textLines.every(line=>Array.from(line,c=>c.codePointAt(0)).every(c=>chars.has(c))),'This document includes characters this converter cannot display. Use Word’s own PDF export to preserve the language and layout.')
+}
+for(let l of textLines){do{if(y<45){p=d.addPage();y=790}let k=Math.min(l.length,100);while(font.widthOfTextAtSize(l.slice(0,k),pt)>505)k--;p.drawText(l.slice(0,k),{x:42,y,font,size:pt});y-=pt+5;l=l.slice(k)}while(l)}return finish()}
 if(is(9,19))check(val('range').trim(),'Select at least one page.')
 if(is(0,34,42))check(i===0?list.length>=2:list.length===2,'Choose '+(i===0?'at least ':'')+'two PDFs.')
 if(is(0,34)){let sets=[];for(let file of list){let src=await load(file);sets.push(await d.copyPages(src,src.getPageIndices()))}if(i===0)sets.flat().forEach(p=>d.addPage(p));else for(let j=0;j<Math.max(...sets.map(s=>s.length));j++)for(let s of sets)if(s[j])d.addPage(s[j]);return finish()}
@@ -746,7 +767,8 @@ async function showSource(index,output=false){
   let items=Object.values(zip.files).filter(f=>!f.dir)
   if(ext==='docx'&&zip.file('word/document.xml')){
    let xml=await zip.file('word/document.xml').async('string')
-   const doc=new DOMParser().parseFromString(xml,'application/xml'),para=Array.from(doc.getElementsByTagNameNS('*','p'),x=>x.textContent).join('\n')
+   const para=job===41&&!output?cleanWordText(xml):Array.from(new DOMParser().parseFromString(xml,'application/xml').getElementsByTagNameNS('*','p'),x=>x.textContent).join('\n')
+   if(ver!==session)return
    if(para.trim())wrap.append(el('pre',para.slice(0,50000)))
   }
   if(ext!=='zip')items=items.filter(f=>/\/media\/.*\.(png|jpg|jpeg)$/i.test(f.name))

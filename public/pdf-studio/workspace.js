@@ -441,7 +441,8 @@ if(i===7)h+=select('angle','Clockwise rotation',[90,180,270])
 if(is(0,1,8,9,10,18,19,34,35,36,37))h+='<p>Copying pages can discard form behavior, bookmarks and digital signatures. Keep the original.</p>'
 if(i===13)h+=field('margin','Inset on all sides in points (content remains recoverable)',20,'number')
 if(i===23)h+=field('meta','Title')+field('author','Author')+field('subject','Subject')
-if(i===27)h+='<p>Resizing flattens form fields.</p>';if(i===27)h+=select('paper','Paper',['A4','Letter'])
+if(i===27)h+=select('paper','Paper',['A4','Letter'])+
+  '<p id=resizeScope>Fits the visible page onto new paper without stretching it. Form fields are flattened. Links and comments are removed; pages containing only annotations may be blank. This is not redaction. Keep the original.</p>'
 if(i===33)h+='<div id=formPanel></div><textarea hidden id=values>{}</textarea>'
 if(i===45)h+='<pre id=attachmentNames></pre>'
 if(is(2,4,31))h+=select('quality','Image quality (%)',i===2?[62,45,75,88]:[94,85,75,100])
@@ -472,7 +473,7 @@ if(is(46,47)){
  $('password').autocomplete=i===46?'new-password':'off'
  if($('again'))$('again').autocomplete='new-password'
 }
-if(i===30)$('go').setAttribute('aria-describedby','redactionScope');else $('go').removeAttribute('aria-describedby')
+if(i===30||i===27)$('go').setAttribute('aria-describedby',i===30?'redactionScope':'resizeScope');else $('go').removeAttribute('aria-describedby')
 if($('extra')){
  $('extraChoose').onclick=()=>$('extra').click()
  $('extra').onchange=()=>$('filename').textContent=$('extra').files[0]?.name||''
@@ -499,6 +500,35 @@ function cleanWordText(xml){
 }
 const escapeXML=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 async function readPDF(f,password){let lib=await import(assets.pdf);lib.GlobalWorkerOptions.workerSrc=assets.worker;return lib.getDocument({data:await f.arrayBuffer(),password,isEvalSupported:false,useSystemFonts:true,useWasm:false}).promise}
+// Match the viewer's visible rectangle, not the raw width and height of the MediaBox.
+function visiblePageBounds(page){
+ const media=page.getMediaBox(),crop=page.getCropBox()
+ const outer={left:media.x,bottom:media.y,right:media.x+media.width,top:media.y+media.height}
+ const inner={left:Math.max(outer.left,crop.x),bottom:Math.max(outer.bottom,crop.y),
+  right:Math.min(outer.right,crop.x+crop.width),top:Math.min(outer.top,crop.y+crop.height)}
+ return inner.right>inner.left&&inner.top>inner.bottom?inner:outer
+}
+async function fitPdfToPaper(source,target,size,degrees){
+ if(source.catalog.get(PDFLib.PDFName.of('AcroForm')))source.getForm().flatten()
+ for(const page of source.getPages()){
+  const sheet=target.addPage(size)
+  if(!page.node.Contents())continue
+  const bounds=visiblePageBounds(page)
+  check(bounds.right>bounds.left&&bounds.top>bounds.bottom,'The PDF contains an invalid page size.')
+  const form=await target.embedPage(page,bounds)
+  const angle=((page.getRotation().angle%360)+360)%360
+  const turn=angle%90===0?angle:0
+  const sideways=turn===90||turn===270
+  const [viewWidth,viewHeight]=sideways?[form.height,form.width]:[form.width,form.height]
+  const scale=Math.min(size[0]/viewWidth,size[1]/viewHeight)
+  const width=viewWidth*scale,height=viewHeight*scale
+  const left=(size[0]-width)/2,bottom=(size[1]-height)/2
+  // PDF /Rotate is clockwise; drawPage uses counterclockwise angles and a lower-left origin.
+  const x=left+(turn===180||turn===270?width:0)
+  const y=bottom+(turn===90||turn===180?height:0)
+  sheet.drawPage(form,{x,y,xScale:scale,yScale:scale,rotate:degrees(-turn)})
+ }
+}
 async function run(i,list){
 check(!unavailable.has(i),'This tool is not available.')
 const optionalEngine=({39:['Tesseract','tesseract'],40:['docx','docx'],49:['docx','docx'],50:['PptxGenJS','pptx']})[i]
@@ -614,7 +644,7 @@ let src=await load(f),n=src.getPageCount(),all=src.getPageIndices(),ids=pages($(
 if($('page'))check(Number.isInteger(num('page'))&&num('page')>0&&num('page')<=n,'Invalid page.')
 if(is(1,37)){let ranges=i===1?ids.map(k=>[k]):val('range').split(',').map(s=>pages(s,n));for(let [k,r] of ranges.entries()){let doc=await D.create();(await doc.copyPages(src,r)).forEach(p=>doc.addPage(p));zip.file('part-'+(k+1)+'.pdf',await doc.save())}return pack()}
 if(is(8,9,10,18,19,35,36)){if(i===9)ids=all.filter(k=>!ids.includes(k));if(i===18)ids=all.reverse();if(i===19)ids=all.flatMap(k=>ids.includes(k)?[k,k]:[k]);if(is(35,36))ids=all.filter(k=>k%2===i-35);for(let k of ids)d.addPage((await d.copyPages(src,[k]))[0]);return finish()}
-if(i===27){let size=val('paper')==='A4'?[595,842]:[612,792];if(src.catalog.get(PDFLib.PDFName.of("AcroForm")))src.getForm().flatten();for(let page of src.getPages()){if(!page.node.Contents()){d.addPage(size);continue}let m=await d.embedPage(page),{width,height}=m.scale(Math.min(size[0]/m.width,size[1]/m.height));d.addPage(size).drawPage(m,{width,height,x:(size[0]-width)/2,y:(size[1]-height)/2})}return finish()}
+if(i===27){await fitPdfToPaper(src,d,PDFLib.PageSizes[val('paper')],degrees);return finish()}
 d=src
 if(i===22){let pre=document.createElement('pre');pre.textContent=['Pages: '+n,'Title: '+(d.getTitle()||'—'),'Author: '+(d.getAuthor()||'—'),'Subject: '+(d.getSubject()||'—'),'Creator: '+(d.getCreator()||'—'),...d.getPages().map((p,j)=>(j+1)+': '+p.getWidth().toFixed(1)+' × '+p.getHeight().toFixed(1)+' pt, '+p.getRotation().angle+'°')].join('\n');$('out').append(pre);$('status').textContent='';return}
 if(i===20){let p=d.getPage(num('page')-1);d.insertPage(num('page'),[p.getWidth(),p.getHeight()])}

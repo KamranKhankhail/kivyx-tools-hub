@@ -349,7 +349,7 @@ PDF to HTML|Save extracted text as a web page.|code|3
 OCR PDF|Recognize English scans into text.|scan-text|3
 PDF to Word|Export extracted text as a DOCX file.|file-output|3
 Word to PDF|Convert DOCX paragraph text to PDF.|file-input|3
-Compare PDFs|Find pages with different extracted text.|columns-2|4
+Compare PDFs|Compare extracted text by page, not images or layout.|columns-2|4
 PDF to CSV|Export page and line text for spreadsheets.|table|3
 Add attachment|Embed another file inside a PDF.|paperclip|2
 Extract attachments|Save embedded files as a ZIP.|archive|4
@@ -459,7 +459,7 @@ if(is(29,30))h='<p>Drag on the page to mark a rectangle.</p>'+h
 if(i===29)h+='<p>Only the selected page receives the highlight.</p>'
 if(i===24)h+='<p>This clears common document properties only. It does not remove XMP, attachments, comments or document contents.</p>'
 if(i===22)h+='<p>Review the document properties and dimensions for each page.</p>'
-if(i===42)h+='<p>The report lists changed lines, additions and removals by page.</p>'
+if(i===42)h+='<p>Compares extracted text at the same page numbers. The report skips pages with no extractable text. Put the original first and the revised PDF second.</p>'
 if(i===16||i===41)h+=select('textFont','Typeface',['Helvetica','Times-Roman','Courier'])+select('pointSize','Text size',[12,10,14,16,18])
 
 if(is(2,25,26,47))h+='<p>Output will be image-only. Text selection, links and form behavior will be lost.</p>'+select('scale','Resolution in DPI',i===2?[96,72,144]:[144,96,216])
@@ -572,12 +572,17 @@ if(i===50){let ppt=new PptxGenJS(),W=10,H=Math.min(50,Math.max(1,W*frames[0][2]/
 if(is(4,14,31))return pack()
 if(is(2,25,26,30,47)){await finish();if(i===2&&desk?.blob){let diff=(1-desk.blob.size/f.size)*100;$('status').textContent='Original '+formatSize(f.size)+' · '+(diff>0?diff.toFixed(1)+'% smaller.':'Output is larger. Try a lower resolution or keep the original.')};return}
 let t=lines[0],str=t.join('\n\n')
-if(i===42)return save(Array.from({length:Math.max(t.length,lines[1].length)},(_,j)=>{
+if(i===42)return save('PDF text comparison\nExtracted text only; images and layout were not compared. OCR was not run. Pages are paired by page number.\n\n'+Array.from({length:Math.max(t.length,lines[1].length)},(_,j)=>{
 let a=t[j],b=lines[1][j],title='Page '+(j+1)+' · '
-if(a===b)return title+'Same text'
-if(a===undefined||b===undefined)return title+(a===undefined?'Added':'Removed')+'\n'+(a??b)
+if(a===undefined||b===undefined){
+ const text=a??b
+ return title+(a===undefined?'Page added in second PDF':'Page removed from second PDF')+(text?'\n'+text:'\nNo extractable text on this page.')
+}
+if(!a&&!b)return title+'Not compared: no extractable text in either page.'
+if(!a||!b)return title+'Not compared: no extractable text in the '+(!a?'first':'second')+' PDF.\nExtracted text from the '+(!a?'second':'first')+' PDF:\n'+(a||b)
+if(a===b)return title+'Extracted text matches'
 let left=a.split('\n'),right=b.split('\n')
-return title+'Changed\n'+Array.from({length:Math.max(left.length,right.length)},(_,k)=>left[k]===right[k]?'':'Line '+(k+1)+'\n− '+(left[k]??'')+'\n+ '+(right[k]??'')).filter(Boolean).join('\n')
+return title+'Extracted text changed\n'+Array.from({length:Math.max(left.length,right.length)},(_,k)=>left[k]===right[k]?'':'Line '+(k+1)+'\n− '+(left[k]??'')+'\n+ '+(right[k]??'')).filter(Boolean).join('\n')
 }).join('\n\n'),'txt')
 if(!str.trim())throw Error('No readable text found. For a scan, try OCR with a higher resolution.')
 if(i===38)return save('<meta charset=utf-8><pre>'+escapeXML(str)+'</pre>','html')

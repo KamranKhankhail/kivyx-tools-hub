@@ -29,16 +29,17 @@ with TemporaryDirectory(prefix="toolshub-keyboard-") as directory, sync_playwrig
     Image.new("RGB", (24, 24), (245, 10, 100)).save(image)
     attachment.write_text("SYNTHETIC ATTACHMENT PAYLOAD", encoding="utf-8")
     browser = getattr(pw, engine).launch(**launch)
-    tab = browser.new_page(accept_downloads=True, viewport={"width": width, "height": 850})
     requests = []
-    tab.on("request", lambda request: requests.append(request))
     path = "/pdf-studio/index.html" if standalone else "/tools/pdf-tools"
-    page = tab if standalone else tab.frame_locator('iframe[title="ToolsHub PDF Tools"]')
-
     def open_directory():
+        tab = browser.new_page(accept_downloads=True, viewport={"width": width, "height": 850})
+        tab.on("request", lambda request: requests.append(request))
+        tab.on("filechooser", lambda _: None)  # Keep interception installed for the whole page.
+        page = tab if standalone else tab.frame_locator('iframe[title="ToolsHub PDF Tools"]')
         response = tab.goto(base + path, wait_until="domcontentloaded")
         assert response and response.ok
         expect(page.locator("#grid .card").first).to_be_visible(timeout=30000)
+        return tab, page
 
     def reach(control, direction="Tab"):
         # Never focus or click the target directly: navigate from current focus.
@@ -56,7 +57,7 @@ with TemporaryDirectory(prefix="toolshub-keyboard-") as directory, sync_playwrig
         expect(control).to_be_focused()
 
     for name, secondary, key in (("Add image", image, "Space"), ("Add attachment", attachment, "Enter")):
-        open_directory()
+        tab, page = open_directory()
         opener = page.get_by_role("button", name=re.compile(r"^" + re.escape(name) + r"\b"))
         reach(opener)
         tab.keyboard.press("Enter")
@@ -88,9 +89,11 @@ with TemporaryDirectory(prefix="toolshub-keyboard-") as directory, sync_playwrig
         expect(page.locator("#modal")).not_to_be_visible()
         expect(opener).to_be_focused()
         print(f"PASS {name}: Tab, {key} chooser, downloaded output, Escape and return focus", flush=True)
+        tab.close()
 
+    tab, page = open_directory()
     group = page.get_by_role("button", name="Organize", exact=True)
-    reach(group, "Shift+Tab")
+    reach(group)
     tab.keyboard.press("Space")
     expect(group).to_be_focused()
     expect(group).to_have_attribute("aria-pressed", "true")

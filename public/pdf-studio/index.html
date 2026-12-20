@@ -72,7 +72,9 @@ dialog.loaded{width:min(1450px,98vw);max-width:98vw;height:min(990px,96dvh);max-
 #side input,#side select,#side textarea{font-size:16px;font-weight:400}
 #side input[type=color]{height:44px;padding:4px}
 #side input[type=checkbox]{width:auto;margin:8px}
+#side .drop{width:100%}
 #side .drop:not(#drop){padding:14px}
+#filename:not(:empty){display:block;margin-top:6px;font-size:14px;overflow-wrap:anywhere}
 #opts p{font-size:14px;margin:12px 0;line-height:1.45}
 #opts pre{font-size:14px}
 #delivery{background:white;padding:12px 0 16px}
@@ -257,7 +259,7 @@ dialog.loaded{width:min(1450px,98vw);max-width:98vw;height:min(990px,96dvh);max-
 <div id="knobs" hidden><button id="prevPage">Previous</button><input id="pickPage" type="number" aria-label="Page number" min="1"><span id="length"></span><button id="nextPage">Next</button><select id="viewScale" aria-label="Zoom"><option value="0">Fit width</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></div>
 </section>
 <div id="side">
-<label class="drop" id="drop" tabindex="0"><i data-lucide="upload"></i><span id="pickLabel">Choose files</span><input type="file" id="pick"></label>
+<button type="button" class="drop" id="drop" aria-describedby="hint"><i data-lucide="upload" aria-hidden="true"></i><span id="pickLabel">Choose files</span></button><input type="file" id="pick" hidden>
 <div id="hint"></div><div id="files"></div>
 <section id="details" hidden><div id="totalBytes"></div><div id="filelist"></div></section>
 <section id="optionsWrap"><div id="opts"></div><label id="outputName">Save as<input id="nametag" dir="auto" maxlength="150" autocomplete="off"></label></section>

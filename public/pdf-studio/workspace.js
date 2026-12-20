@@ -364,23 +364,44 @@ const groups=['All tools','Organize','Edit & sign','Convert','Optimize & inspect
 const unavailable=new Set([46,47,48])
 let group=0,fav=[],list=[],url,job
 try{fav=JSON.parse(localStorage.folioStars||'[]')}catch{}
-function render(){
-$('tabs').innerHTML=groups.slice(0,5).map((g,i)=>'<button class="'+(group===i?'active':'')+'">'+g+'</button>').join('')
-$('favs').className=group===5?'active':''
-Array.from($('tabs').children).forEach((b,i)=>b.onclick=()=>choose(i))
-$('grid').replaceChildren()
+// Keep the category controls mounted so changing filters preserves focus.
+const categoryButtons=groups.slice(0,5).map((name,i)=>{
+ const b=document.createElement('button')
+ b.type='button';b.textContent=name;b.onclick=()=>choose(i)
+ return b
+})
+$('tabs').replaceChildren(...categoryButtons)
+function render(restoreStar=null){
+ for(const [i,b] of [...categoryButtons,$('favs')].entries()){
+  b.classList.toggle('active',group===i)
+  b.setAttribute('aria-pressed',String(group===i))
+ }
+ $('grid').replaceChildren()
 catalog.forEach(([name,desc,icon,g],i)=>{
 if(unavailable.has(i)||(group===5?!fav.includes(i):group&&group!=g)||!(name+' '+desc).toLowerCase().includes($('q').value.trim().toLowerCase()))return
 let el=document.createElement('div'),[c,bg]=colors[i%8].split(',')
 el.className='card'
 el.innerHTML='<button><span class=tile style="--c:'+c+';--bg:'+bg+'"><i data-lucide="'+icon+'"></i></span><h3>'+name+'</h3><p>'+desc+'</p></button><button aria-label="Favorite '+name+'" aria-pressed="'+fav.includes(i)+'" class="star '+(fav.includes(i)?'saved':'')+'"><i data-lucide=star></i></button>'
 el.firstChild.onclick=()=>openTool(i)
-el.lastChild.onclick=()=>{fav=fav.includes(i)?fav.filter(x=>x!==i):[...fav,i];try{localStorage.folioStars=JSON.stringify(fav)}catch{}render()}
+const star=el.lastChild
+star.dataset.tool=String(i)
+star.onclick=()=>{
+ const restore=document.activeElement===star?{tool:i,position:[...$('grid').querySelectorAll('.star')].indexOf(star)}:null
+ fav=fav.includes(i)?fav.filter(x=>x!==i):[...fav,i]
+ try{localStorage.folioStars=JSON.stringify(fav)}catch{}
+ render(restore)
+}
 $('grid').append(el)})
 if(!$('grid').children.length)$('grid').textContent=group===5?'Star a tool to save it here.':'No matching tools.'
-icons()}
+icons()
+if(restoreStar){
+ const remaining=[...$('grid').querySelectorAll('.star')]
+ const same=remaining.find(b=>Number(b.dataset.tool)===restoreStar.tool)
+ const target=same||remaining[Math.min(restoreStar.position,remaining.length-1)]||$('favs')
+ target.focus()
+}}
 function choose(i){group=i;$('q').value='';render()}
-$('home').onclick=()=>choose(0);$('favs').onclick=()=>choose(5);$('q').oninput=render;render()
+$('home').onclick=()=>choose(0);$('favs').onclick=()=>choose(5);$('q').oninput=()=>render();render()
 const val=id=>$(id)?.value||'',num=id=>Number(val(id)),field=(id,label,v='',type='text')=>'<label>'+label+'<input id="'+id+'" type="'+type+'" value="'+v+'"></label>',select=(id,label,values)=>'<label>'+label+'<select id="'+id+'">'+values.map(v=>'<option>'+v+'</option>').join('')+'</select></label>'
 function clear(){if(url)URL.revokeObjectURL(url);$('out').replaceChildren();$('status').textContent=''}
 function showFiles(){clear();if(isStudio()&&job!==3){startDesk();return}if(job===3)startEditor(list[0]);$('files').replaceChildren();list.forEach((f,i)=>{let r=document.createElement('div');r.className='row';let s=document.createElement('span');s.dir='auto';s.textContent=f.name;r.append(s);for(let [t,a] of [['Earlier',()=>list.splice(i-1,0,list.splice(i,1)[0])],['Remove',()=>list.splice(i,1)]]){if(!i&&t==='Earlier')continue;let b=document.createElement('button');b.textContent=t;b.onclick=()=>{a();showFiles()};r.append(b)}$('files').append(r)})}
@@ -389,7 +410,11 @@ if(isStudio()&&Array.from(fs).some(f=>!($('pick').accept.split(',').some(x=>x.st
 if(fs.length)list=$('pick').multiple?[...list,...fs]:[fs[0]];showFiles()}
 $('pick').onchange=e=>{add(e.target.files);e.target.value=''}
 $('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();add(e.dataTransfer.files)}
-$('drop').onkeydown=e=>{if(e.key==='Enter')$('pick').click()}
+$('drop').onclick=e=>{
+ if(e.target===$('pick'))return
+ e.preventDefault()
+ $('pick').click()
+}
 $('close').onclick=()=>{if(confirmClose())$('modal').close()}
 $('modal').addEventListener?.('cancel',ev=>{if(!confirmClose())ev.preventDefault()})
 $('modal').onclose=()=>{resetDesk();disposeEditor();list=[];clear();$('opts').replaceChildren();$('files').replaceChildren()}
@@ -409,7 +434,7 @@ if(i===39)h+='<p>English recognition. The language model loads once requested; y
 if(is(1,7,8,9,10,11,12,13,19,37))h+=field('range','Pages in order, e.g. 1-3,5,7',is(9,19,37)?'':'all')
 if(is(52,6,20,28,29,30))h+=field('page',i===20?'Insert after page':'Page',1,'number')
 if(is(52,11))h+=field('txt','Text',i===11?'DRAFT':'')+field('size','Font size in points',i===11?48:18,'number')+field('color','Ink','#382e70','color')
-if(is(28,44))h+='<label class=drop>Choose '+(i===28?'image':'attachment')+'<input id=extra type=file '+(i===28?'accept="image/png,image/jpeg"':'')+'></label><span id=filename></span>'
+if(is(28,44))h+='<button type=button class=drop id=extraChoose aria-describedby=filename>Choose '+(i===28?'image':'attachment')+'</button><input id=extra type=file hidden '+(i===28?'accept="image/png,image/jpeg"':'')+'><span id=filename dir=auto role=status></span>'
 if(i===6)h+='<p>Draw below. This is a visual signature only.</p><canvas width=900 height=240 id=pad></canvas><button id=erase>Clear signature</button>'
 if(is(52,6,28,29,30)){h+='<p>Position in % from the top left of an unrotated page. Check the result before sharing.</p>'+field('x','Left %',10,'number')+field('y','Top %',20,'number');if(i!==52)h+=field('w','Width %',30,'number');if(is(29,30))h+=field('h','Height %',6,'number')}
 if(i===7)h+=select('angle','Clockwise rotation',[90,180,270])
@@ -443,7 +468,10 @@ if(is(16,41,52,11,33))h+='<p>Use standard Western European text. Unsupported cha
 if(is(40,41,43,42))h+='<p>Text only. Layout, images and scanned content are excluded.</p>'
 $('opts').innerHTML=h
 if(i===30)$('go').setAttribute('aria-describedby','redactionScope');else $('go').removeAttribute('aria-describedby')
-if($('extra'))$('extra').onchange=()=>$('filename').textContent=$('extra').files[0]?.name||''
+if($('extra')){
+ $('extraChoose').onclick=()=>$('extra').click()
+ $('extra').onchange=()=>$('filename').textContent=$('extra').files[0]?.name||''
+}
 if(i===6){let p=$('pad'),c=p.getContext('2d');c.lineWidth=5;c.lineCap='round';let pt=e=>[e.offsetX*900/p.clientWidth,e.offsetY*240/p.clientHeight];p.onpointerdown=e=>{p.setPointerCapture(e.pointerId);c.beginPath();c.moveTo(...pt(e))};p.onpointermove=e=>{if(p.hasPointerCapture(e.pointerId)){c.lineTo(...pt(e));c.stroke();p.dataset.signed=1}};p.onpointerup=()=>{invalidate();overlay()};$('erase').onclick=()=>{c.clearRect(0,0,900,240);delete p.dataset.signed;invalidate();overlay()}}
 initDesk(i);$('modal').showModal()}
 function pages(s,n){if(s.trim().toLowerCase()==='all')return Array.from({length:n},(_,i)=>i)

@@ -1972,7 +1972,7 @@ import ToolsHubsIcon from "@/icons/ToolsHubsIcon";
 import theme from "@/styles/theme";
 import { Box, Button, IconButton, Stack, Tooltip } from "@mui/material";
 import Link from "next/link";
-import { degrees } from "pdf-lib";
+import { applyPdfPageRotation, relativePageRotation } from "../../_shared/pdfPageRotation";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import RotateLeftIcon from "@mui/icons-material/RotateLeft";
 import RotateRightIcon from "@mui/icons-material/RotateRight";
@@ -2028,11 +2028,11 @@ export default function MergePdfClient() {
     });
   };
 
-  // Modified: generatePageThumbnail now always generates an unrotated thumbnail
+  // Render source orientation; thumbnails apply only the user turn via CSS.
   const generatePageThumbnail = async (pdfDoc, pageNum) => {
     try {
       const page = await pdfDoc.getPage(pageNum);
-      const vp = page.getViewport({ scale: 0.5 }); // No rotation applied here
+      const vp = page.getViewport({ scale: 0.5 });
       const canvas = document.createElement("canvas");
       const ctx = canvas.getContext("2d");
       canvas.height = vp.height;
@@ -2044,7 +2044,7 @@ export default function MergePdfClient() {
     }
   };
 
-  // Modified: generatePdfThumbnail now always generates an unrotated thumbnail
+  // Render the first page in its source orientation.
   const generatePdfThumbnail = async (file, onProgress) => {
     await loadPdfJs();
     
@@ -2063,7 +2063,7 @@ export default function MergePdfClient() {
     if (onProgress) onProgress(50);
     
     const page = await pdf.getPage(1);
-    const vp = page.getViewport({ scale: 1.5 }); // No rotation applied here
+    const vp = page.getViewport({ scale: 1.5 });
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
     canvas.height = vp.height;
@@ -2125,7 +2125,8 @@ export default function MergePdfClient() {
 
   // Modified: Removed calls to regenerate thumbnails
   const rotatePage = (globalId, direction) => {
-    const current = pageRotations[globalId] || 0;
+    const ref = globalPageOrder.find((page) => page.globalId === globalId);
+    const current = pageRotations[globalId] ?? fileRotations[ref?.fileId] ?? globalRotation;
     const newRot =
       direction === "left"
         ? rotateCounterClockwise(current)
@@ -2286,14 +2287,12 @@ export default function MergePdfClient() {
         }
         const page = await pdfDoc.getPage(pageRef.originalPageNum);
         const rot =
-          pageRotations[pageRef.globalId] ||
-          fileRotations[file.id] ||
-          globalRotation ||
+          pageRotations[pageRef.globalId] ??
+          fileRotations[file.id] ??
+          globalRotation ??
           0;
-        let vp = page.getViewport({ scale: 1 });
-        if (rot) {
-          vp = page.getViewport({ scale: 1, rotation: rot });
-        }
+        const rotation = relativePageRotation(page.rotate, rot);
+        const vp = page.getViewport({ scale: 1, rotation });
         const containerW = container.clientWidth - 64;
         const containerH = container.clientHeight - 64;
         const scale = Math.min(
@@ -2301,7 +2300,7 @@ export default function MergePdfClient() {
           containerH / vp.height,
           2
         );
-        const scaledVp = page.getViewport({ scale, rotation: rot });
+        const scaledVp = page.getViewport({ scale, rotation });
         canvas.width = scaledVp.width;
         canvas.height = scaledVp.height;
         const ctx = canvas.getContext("2d");
@@ -2472,14 +2471,14 @@ export default function MergePdfClient() {
         const file = filesMap.get(ref.fileId);
         if (!file) return null;
         const rot =
-          pageRotations[ref.globalId] ||
-          fileRotations[ref.fileId] ||
-          globalRotation ||
+          pageRotations[ref.globalId] ??
+          fileRotations[ref.fileId] ??
+          globalRotation ??
           0;
         const thumb =
           file.type === "application/pdf"
             ? file.pageThumbnails[ref.originalPageNum]
-            : file.thumbnail; // This will now be the unrotated thumbnail
+            : file.thumbnail;
         return {
           globalId: ref.globalId,
           fileId: file.id,
@@ -2572,7 +2571,7 @@ export default function MergePdfClient() {
     setError(null);
     try {
       await loadPdfJs();
-      const { PDFDocument } = await import("pdf-lib"); // Removed 'Rotation' from import
+      const { PDFDocument } = await import("pdf-lib");
       const merged = await PDFDocument.create();
       const loaded = new Map();
 
@@ -2581,9 +2580,9 @@ export default function MergePdfClient() {
         if (!file) continue;
 
         const rot =
-          pageRotations[ref.globalId] ||
-          fileRotations[ref.fileId] ||
-          globalRotation ||
+          pageRotations[ref.globalId] ??
+          fileRotations[ref.fileId] ??
+          globalRotation ??
           0;
 
         if (file.type === "application/pdf") {
@@ -2596,7 +2595,7 @@ export default function MergePdfClient() {
           const [copied] = await merged.copyPages(doc, [
             ref.originalPageNum - 1,
           ]);
-          if (rot) copied.setRotation(degrees(rot));
+          applyPdfPageRotation(copied, rot);
           merged.addPage(copied);
         } else if (file.type.startsWith("image/")) {
           const arr = await file.file.arrayBuffer();
@@ -3121,7 +3120,7 @@ export default function MergePdfClient() {
                         </div>
                       ) : file.thumbnail ? (
                         <img
-                          src={file.thumbnail} // This is now the unrotated thumbnail
+                          src={file.thumbnail}
                           alt={file.name}
                           className="w-full h-full object-contain"
                           style={{
@@ -3335,7 +3334,7 @@ export default function MergePdfClient() {
                       >
                         {pg.thumbnail ? (
                           <img
-                            src={pg.thumbnail} // This is now the unrotated thumbnail
+                            src={pg.thumbnail}
                             alt={`Page ${pg.originalPageNum}`}
                             className="w-full h-full object-contain"
                             style={{ transform: `rotate(${pg.rotation}deg)` }} // CSS rotation applied here
@@ -3564,9 +3563,9 @@ export default function MergePdfClient() {
                 {editingPages.map((pg, i) => {
                   const gid = `${files[editingFileIndex].id}-${pg.pageNumber}`;
                   const rot =
-                    pageRotations[gid] ||
-                    fileRotations[files[editingFileIndex].id] ||
-                    globalRotation ||
+                    pageRotations[gid] ??
+                    fileRotations[files[editingFileIndex].id] ??
+                    globalRotation ??
                     0;
                   return (
                     <div

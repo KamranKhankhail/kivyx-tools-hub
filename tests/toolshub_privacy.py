@@ -42,7 +42,7 @@ with TemporaryDirectory(prefix="toolshub-privacy-") as directory, sync_playwrigh
         with fitz.open() as pdf:
             pdf.new_page().insert_text((40, 72), CONTENT)
             pdf.save(file)
-    launch = {"proxy": {"server": PROXY}} if PROXY else {}
+    launch = {"proxy": {"server": PROXY, "bypass": "127.0.0.1,localhost"}} if PROXY else {}
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BINARY"),
                                   args=["--no-sandbox", "--disable-dev-shm-usage"], **launch)
     context, tab, requests = open_page(browser, "/tools/pdf-tools")

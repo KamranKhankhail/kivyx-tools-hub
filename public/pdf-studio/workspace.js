@@ -361,7 +361,7 @@ PDF to PowerPoint|Create slides from full-page images.|presentation|3
 Layout DOCX to PDF|Recover page images from ToolsHub layout exports.|file-input|3
 Add text|Place a new text label on a page.|type|2`.split('\n').map(x=>x.split('|'))
 const groups=['All tools','Organize','Edit & sign','Convert','Optimize & inspect','Favorites'],colors=['#7149e9,#eee9ff','#ef5167,#ffe9ed','#099873,#dcf7ef','#3476df,#e4efff','#dc8216,#fff0d9','#4273e9,#e6eeff','#9544d9,#f4e7ff','#079ca5,#dff7f8']
-const unavailable=new Set([46,47,48])
+const unavailable = globalThis.isSecureContext === false || !globalThis.crypto?.subtle ? new Set([46,47,48]) : new Set()
 let group=0,fav=[],list=[],url,job
 try{fav=JSON.parse(localStorage.folioStars||'[]')}catch{}
 // Keep the category controls mounted so changing filters preserves focus.
@@ -425,9 +425,9 @@ $('title').textContent=catalog[i][0];$('desc').textContent=catalog[i][1]
 $('pick').multiple=is(0,5,17,34,42);$('pick').accept=is(5,17)?'image/jpeg,image/png':i===16?'.txt':is(41,51)?'.docx':'.pdf'
 let h=''
 if(i===3){h=editorUI;$('go').disabled=true;$('go').textContent='Save PDF';$('desc').textContent='Choose a PDF to edit its existing text. Scanned pages and complex layouts may be read-only. Keep your original. Text editing is not secure redaction.'}
-if(i===46)h+=field('password','New password (10–127 printable ASCII characters)','','password')+field('again','Confirm password','','password')+'<p id=passwordNote role=status></p><p>Save your password. ToolsHub cannot recover it.</p>'
-if(i===47)h+=field('password','Current password','','password')
-if(i===48)h+='<p>Use an unsigned PDF, an X.509 certificate and a matching unencrypted PKCS#8 RSA key in PEM format. Use a trusted device. This invisible signature has no trusted timestamp or certificate chain validation.</p><label>Certificate<input style="display:block" id=certificate type=file></label><label>Private key<input style="display:block" id=keyfile type=file></label>'
+if(i===46)h+=field('password','New password (10–127 printable ASCII characters)','','password')+field('again','Confirm password','','password')+'<p id=passwordNote role=status></p><p>Keep the original until you have reopened the encrypted copy. ToolsHub cannot recover your password.</p>'
+if(i===47)h+=field('password','Current password','','password')+'<p>Only open files you are authorized to use. The exported copy is unencrypted and does not retain digital signatures.</p>'
+if(i===48)h+='<p>Sign an unsigned PDF on this device using an X.509 certificate and matching RSA key (2048 bits or larger). Supply separate PEM files. Never share your private key. This tool verifies the key match only. Check expiry, chain trust and signing authority separately. No trusted timestamp is added.</p><label>Certificate (PEM)<input accept=".pem,.crt,.cer" style="display:block" id=certificate type=file></label><label>Unencrypted PKCS#8 private key (PEM)<input accept=".pem,.key" style="display:block" id=keyfile type=file></label>'
 if(is(49,50))h+='<p>Preserves the appearance as images. Text is not editable. Mixed slide sizes are fitted to the first slide.</p>'
 if(i===51)h+='<p>Only for unchanged DOCX files made with ToolsHub’s layout export. Edits in Word are not imported.</p>'
 if(i===39)h+='<p>English recognition. The language model loads once requested; your PDF stays on this device.</p>'
@@ -467,6 +467,10 @@ if(i===30)h+=select('scale','Resolution in DPI',[144,96,216])+'<p id=redactionSc
 if(is(16,41,52,11,33))h+='<p>Use standard Western European text. Unsupported characters may fail.</p>'
 if(is(40,41,43,42))h+='<p>Text only. Layout, images and scanned content are excluded.</p>'
 $('opts').innerHTML=h
+if(is(46,47)){
+ $('password').autocomplete=i===46?'new-password':'off'
+ if($('again'))$('again').autocomplete='new-password'
+}
 if(i===30)$('go').setAttribute('aria-describedby','redactionScope');else $('go').removeAttribute('aria-describedby')
 if($('extra')){
  $('extraChoose').onclick=()=>$('extra').click()
@@ -495,6 +499,32 @@ check(list.length,'Choose a file first.');let is=(...a)=>a.includes(i),f=list[0]
 check(D,'PDF library unavailable. Check your internet connection and reload.')
 let d=await D.create(),zip=window.JSZip&&new JSZip(),finish=async()=>{check(d.getPageCount(),'Keep at least one page.');save(await d.save(),'pdf')},pack=async()=>save(await zip.generateAsync({type:'blob'}),'zip'),load=async file=>D.load(await file.arrayBuffer(),{updateMetadata:false}),img=async file=>{check(file,'Select an image.');let bytes=await file.arrayBuffer();return new Uint8Array(bytes)[0]===137?d.embedPng(bytes):d.embedJpg(bytes)}
 if(i===3){check(editor?.output,'Apply a change first.');return save(editor.output,'pdf')}
+if(i===47)check(val('password').length>0,'Enter the document password.')
+if(i===46||i===48){
+ const source=await D.load(await f.arrayBuffer(),{updateMetadata:false,throwOnInvalidObject:true})
+ check(source.getPageCount()>0,'Choose a PDF with at least one page.')
+ const engine=await import('./pdf-security.mjs')
+ if(i===46){
+  const password=val('password')
+  check(password===val('again'),'Passwords do not match.')
+  const result=await engine.protect(source,password)
+  // Require a password challenge and successful readback before offering the file.
+  const blob=new Blob([result],{type:'application/pdf'})
+  let required=false
+  try{const open=await readPDF(blob);await open.destroy()}
+  catch(error){if(error.name!=='PasswordException')throw error;required=true}
+  check(required,'The verification reader did not require a password.')
+  const reopened=await readPDF(blob,password)
+  try{check(reopened.numPages===source.getPageCount(),'Page count changed during encryption.')}
+  finally{await reopened.destroy()}
+  return save(blob,'pdf')
+ }
+ const certificate=$('certificate').files[0],key=$('keyfile').files[0]
+ check(certificate&&key,'Choose a certificate and private key.')
+ check(certificate.size<=65536&&key.size<=65536,'Each PEM file must be at most 64 KB.')
+ const signed=await engine.signDoc(source,await certificate.text(),await key.text())
+ return save(signed,'pdf')
+}
 if(i===51){let z=await JSZip.loadAsync(f),manifest=z.file('word/folio.json');check(manifest,'Use an original ToolsHub layout DOCX.');let info=JSON.parse(await manifest.async('string'));check(Array.isArray(info)&&info.length<=1000,'Invalid layout.');for(let [name,w,h] of info){check(name.startsWith('word/media/')&&w>0&&h>0&&w<=14400&&h<=14400,'Invalid page.');let m=await d.embedPng(await z.file(name).async('uint8array'));d.addPage([w,h]).drawImage(m,{width:w,height:h})}return finish()}
 if(is(5,17)){for(let file of list){let m=await img(file),pad=num('padding'),auto=m.scaleToFit(595,842),[w,h]=val('paper')==='Letter'?[612,792]:val('paper')==='A4'?[595,842]:[auto.width+2*pad,auto.height+2*pad],size=m.scaleToFit(w-2*pad,h-2*pad);d.addPage([w,h]).drawImage(m,{...size,x:(w-size.width)/2,y:(h-size.height)/2})}return finish()}
 if(is(16,41)){let str;if(i===16)str=await f.text();else{let z=await JSZip.loadAsync(f),xml=await z.file('word/document.xml').async('string');str=Array.from(new DOMParser().parseFromString(xml,'application/xml').getElementsByTagNameNS('*','p'),p=>p.textContent).join('\n')}
@@ -579,7 +609,7 @@ if(is(6,28)){if(i===6)check($('pad').dataset.signed,'Draw your signature first.'
 if(i===29)p.drawRectangle({x,y:H-y-height,width,height,color:rgb(...val('highlightColor').slice(1).match(/../g).map(t=>parseInt(t,16)/255)),opacity:num('opacity')/100})}}
 return finish()}
 function box(W,H){let x=num('x'),y=num('y'),w=num('w'),h=num('h');check(x>=0&&y>=0&&x+w<=100&&y+h<=100&&(!$('w')||w>0)&&(!$('h')||h>0),'Check position and dimensions.');return [x*W/100,y*H/100,w*W/100,h*H/100]}
-$('go').onclick=async()=>{clear();if(desk){invalidate();$('modal').classList.add('working');$('studio').inert=true;$('details').inert=true;$('side').scrollTop=$('side').scrollHeight}$('status').textContent='Working…';$('go').disabled=true;$('close').disabled=true;$('modal').oncancel=e=>e.preventDefault();for(let id of ['drop','files','opts'])$(id).inert=true;try{await run(job,list)}catch(e){$('status').textContent=e.message||String(e)}finally{if(desk){$('modal').classList.remove('working');$('studio').inert=false;$('details').inert=false;$('percent').hidden=true;$('side').scrollTop=$('side').scrollHeight}for(let id of ['drop','files','opts'])$(id).inert=false;for(let id of ['password','again','keyfile'])if($(id))$(id).value='';$('go').disabled=$('close').disabled=false;$('modal').oncancel=null}}
+$('go').onclick=async()=>{clear();if(desk){invalidate();$('modal').classList.add('working');$('studio').inert=true;$('details').inert=true;$('side').scrollTop=$('side').scrollHeight}$('status').textContent='Working…';$('go').disabled=true;$('close').disabled=true;$('modal').oncancel=e=>e.preventDefault();for(let id of ['drop','files','opts'])$(id).inert=true;try{await run(job,list)}catch(e){$('status').textContent=e.message||String(e)}finally{if(desk){$('modal').classList.remove('working');$('studio').inert=false;$('details').inert=false;$('percent').hidden=true;$('side').scrollTop=$('side').scrollHeight}for(let id of ['drop','files','opts'])$(id).inert=false;for(let id of ['password','again','keyfile','certificate'])if($(id))$(id).value='';if($('passwordNote'))$('passwordNote').textContent='';$('go').disabled=$('close').disabled=false;$('modal').oncancel=null}}
 
 const isStudio=()=>!!$('studio')
 const commonLocales=Array.from(navigator.languages||[]).flatMap(tag=>{
@@ -647,6 +677,7 @@ function startDesk(){
  $('viewScale').value='0'
  $('optionsWrap').hidden=false
  if(job===33){$('formPanel').replaceChildren();$('values').value='{}'}
+ if(job===48){$('keyfile').value='';$('certificate').value=''}
  if(job===46||job===47){$('password').value='';if($('again'))$('again').value='';if($('passwordNote'))$('passwordNote').textContent=''}
  if(job===23)for(let id of ['meta','subject','author'])$(id).value=''
  if($('page'))$('page').value=1
@@ -842,7 +873,7 @@ function invalidate(){
 function resultReady(blob,ext){
  if(!desk)return
  desk.blob=blob;desk.ext=ext
- $('continue').hidden=ext!=='pdf'||job===46
+ $('continue').hidden=ext!=='pdf'||job===46||job===48
  $('percent').hidden=true
  showSource(desk.index,true)
 }

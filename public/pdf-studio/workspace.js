@@ -337,7 +337,7 @@ Rasterize PDF|Turn pages into fixed images.|scan|4
 Resize PDF|Fit pages onto A4 or US Letter.|maximize|1
 Add image|Place a JPEG or PNG on a page.|image-plus|2
 Highlight|Highlight a region with your chosen color.|highlighter|2
-Redact area|Burn a black box into rasterized output.|square|4
+Redact area|Mask one area on one page and export an image-only copy.|square|4
 PDF to WebP|Create compact web images.|globe|3
 Extract form data|Download basic field values as JSON.|list|4
 Fill form|Update text fields and checkboxes.|clipboard-pen|2
@@ -406,7 +406,6 @@ if(i===48)h+='<p>Use an unsigned PDF, an X.509 certificate and a matching unencr
 if(is(49,50))h+='<p>Preserves the appearance as images. Text is not editable. Mixed slide sizes are fitted to the first slide.</p>'
 if(i===51)h+='<p>Only for unchanged DOCX files made with ToolsHub’s layout export. Edits in Word are not imported.</p>'
 if(i===39)h+='<p>English recognition. The language model loads once requested; your PDF stays on this device.</p>'
-if(i===30)h+='<p>Review the exported file visually before sharing. The same information may appear elsewhere.</p>'
 if(is(1,7,8,9,10,11,12,13,19,37))h+=field('range','Pages in order, e.g. 1-3,5,7',is(9,19,37)?'':'all')
 if(is(52,6,20,28,29,30))h+=field('page',i===20?'Insert after page':'Page',1,'number')
 if(is(52,11))h+=field('txt','Text',i===11?'DRAFT':'')+field('size','Font size in points',i===11?48:18,'number')+field('color','Ink','#382e70','color')
@@ -431,16 +430,19 @@ if(i===8)h+='<p>Drag thumbnails to change the order. Numbers on each thumbnail s
 if(is(34,0,42,5,17))h+='<p>Drag file names to reorder them, or use Earlier and Later.</p>'
 if(i===29)h+=field('highlightColor','Highlight color','#ffdf00','color')+select('opacity','Opacity (%)',[35,20,50,65])
 if(is(6,28,52))h='<p>Click the page to position your item. Review the result before downloading.</p>'+h
-if(is(29,30))h='<p>Drag on the page to mark a rectangle. Only the selected page will change.</p>'+h
+if(is(29,30))h='<p>Drag on the page to mark a rectangle.</p>'+h
+if(i===29)h+='<p>Only the selected page receives the highlight.</p>'
 if(i===24)h+='<p>This clears common document properties only. It does not remove XMP, attachments, comments or document contents.</p>'
 if(i===22)h+='<p>Review the document properties and dimensions for each page.</p>'
 if(i===42)h+='<p>The report lists changed lines, additions and removals by page.</p>'
 if(i===16||i===41)h+=select('textFont','Typeface',['Helvetica','Times-Roman','Courier'])+select('pointSize','Text size',[12,10,14,16,18])
 
-if(is(2,25,26,30,47))h+='<p>Output will be image-only. Text selection, links and form behavior will be lost.</p>'+select('scale','Resolution in DPI',i===2?[96,72,144]:[144,96,216])
+if(is(2,25,26,47))h+='<p>Output will be image-only. Text selection, links and form behavior will be lost.</p>'+select('scale','Resolution in DPI',i===2?[96,72,144]:[144,96,216])
+if(i===30)h+=select('scale','Resolution in DPI',[144,96,216])+'<p id=redactionScope>This masks one area on one page and creates an image-only copy of every page. Text selection, links and form fields will be lost. Check all pages for repeated information before sharing, and keep the original.</p>'
 if(is(16,41,52,11,33))h+='<p>Use standard Western European text. Unsupported characters may fail.</p>'
 if(is(40,41,43,42))h+='<p>Text only. Layout, images and scanned content are excluded.</p>'
 $('opts').innerHTML=h
+if(i===30)$('go').setAttribute('aria-describedby','redactionScope');else $('go').removeAttribute('aria-describedby')
 if($('extra'))$('extra').onchange=()=>$('filename').textContent=$('extra').files[0]?.name||''
 if(i===6){let p=$('pad'),c=p.getContext('2d');c.lineWidth=5;c.lineCap='round';let pt=e=>[e.offsetX*900/p.clientWidth,e.offsetY*240/p.clientHeight];p.onpointerdown=e=>{p.setPointerCapture(e.pointerId);c.beginPath();c.moveTo(...pt(e))};p.onpointermove=e=>{if(p.hasPointerCapture(e.pointerId)){c.lineTo(...pt(e));c.stroke();p.dataset.signed=1}};p.onpointerup=()=>{invalidate();overlay()};$('erase').onclick=()=>{c.clearRect(0,0,900,240);delete p.dataset.signed;invalidate();overlay()}}
 initDesk(i);$('modal').showModal()}

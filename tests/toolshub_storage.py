@@ -75,7 +75,7 @@ with sync_playwright() as p:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         page.get_by_role("button", name="Data Transfer Rate", exact=True).click()
         convert("8", "Megabit per second (Mbps)", "Megabyte per second (MBps)")
-        expect(result).to_have_text("1")
+        expect(result).to_have_text(page.evaluate("Number(1).toLocaleString()"))
         assert not errors, errors
         context.close()
         print(f"PASS storage units, clipboard, locale and unchanged bandwidth: {width}px {locale} {scheme}", flush=True)

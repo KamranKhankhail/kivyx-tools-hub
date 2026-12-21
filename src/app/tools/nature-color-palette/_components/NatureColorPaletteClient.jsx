@@ -36,6 +36,7 @@ import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import React, { useState, useRef, useEffect, useCallback } from "react"; // Ensure these are imported
 import { useRouter, useSearchParams } from "next/navigation";
+import { writeAse } from "./writeAse.mjs";
 const colorPalettesData = [
   {
     paletteImageSrc: "color-palette-1.jpg",
@@ -737,7 +738,18 @@ export default function NatureColorPaletteClient() {
     return `${baseUrl}?palette=${encodeURIComponent(paletteName)}`;
   };
 
-  const handleSharePlatform = (platform) => {
+  const copyText = async (value, successMessage) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setSnackbar({ open: true, message: successMessage });
+      return true;
+    } catch {
+      setSnackbar({ open: true, message: "Could not copy to clipboard. Check your browser permissions." });
+      return false;
+    }
+  };
+
+  const handleSharePlatform = async (platform) => {
     if (!selectedPalette) return;
 
     const shareUrl = generateShareLink(selectedPalette.paletteName);
@@ -770,8 +782,7 @@ export default function NatureColorPaletteClient() {
         );
         break;
       case "copy_link":
-        navigator.clipboard.writeText(shareUrl);
-        setSnackbar({ open: true, message: "Share link copied to clipboard!" });
+        await copyText(shareUrl, "Share link copied to clipboard!");
         break;
       case "native_share":
         if (navigator.share) {
@@ -818,99 +829,34 @@ export default function NatureColorPaletteClient() {
     }
   }, [searchParams, router]); // Depend on searchParams and router
 
-  const handleCopyColor = (color) => {
-    navigator.clipboard.writeText(color);
+  const handleCopyColor = async (color) => {
+    if (!(await copyText(color, "Color copied!"))) return;
     setCopiedColor(color);
-    setSnackbar({ open: true, message: "Color copied!" });
     setTimeout(() => setCopiedColor(null), 1500);
   };
 
   const handleDownloadPalette = () => {
     if (!selectedPalette) return;
-    const aseContent = generateASEFile(selectedPalette);
-    const blob = new Blob([aseContent], { type: "application/octet-stream" });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${selectedPalette.paletteName.replace(
-      /[^a-z0-9]/gi,
-      "_"
-    )}.ase`;
-    document.body.appendChild(link);
-    link.click();
-    window.URL.revokeObjectURL(url);
-    document.body.removeChild(link);
-    setSnackbar({ open: true, message: "Palette downloaded!" });
-  };
-
-  const generateASEFile = (palette) => {
-    const colors = palette.colorPalette;
-    const groupName = palette.paletteName;
-
-    let totalSize = 12;
-    const gName = new TextEncoder().encode(groupName + "\0");
-    totalSize += 2 + 2 + gName.length * 2;
-    colors.forEach((c) => {
-      const name = new TextEncoder().encode(c + "\0");
-      totalSize += 2 + 2 + name.length * 2 + 12 + 2;
-    });
-    totalSize += 2;
-
-    const buffer = new ArrayBuffer(totalSize);
-    const view = new DataView(buffer);
-    let offset = 0;
-
-    view.setUint32(offset, 0x41534546);
-    offset += 4;
-    view.setUint16(offset, 1);
-    offset += 2;
-    view.setUint16(offset, 0);
-    offset += 2;
-    view.setUint32(offset, colors.length + 1);
-    offset += 4;
-
-    if (offset + 2 <= buffer.byteLength) view.setUint16(offset, 0xc001);
-    offset += 2;
-    if (offset + 2 <= buffer.byteLength)
-      view.setUint16(offset, gName.length * 2);
-    offset += 2;
-    for (let i = 0; i < gName.length; i++) {
-      if (offset + 2 <= buffer.byteLength) view.setUint16(offset, gName[i]);
-      offset += 2;
-    }
-
-    colors.forEach((c) => {
-      if (offset + 2 <= buffer.byteLength) view.setUint16(offset, 0x0001);
-      offset += 2;
-
-      const name = new TextEncoder().encode(c + "\0");
-      if (offset + 2 <= buffer.byteLength)
-        view.setUint16(offset, name.length * 2);
-      offset += 2;
-      for (let i = 0; i < name.length; i++) {
-        if (offset + 2 <= buffer.byteLength) view.setUint16(offset, name[i]);
-        offset += 2;
+    try {
+      const blob = new Blob([writeAse(selectedPalette)], { type: "application/octet-stream" });
+      const url = window.URL.createObjectURL(blob);
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${selectedPalette.paletteName.replace(/[^a-z0-9]/gi, "_")}.ase`;
+        document.body.appendChild(link);
+        try {
+          link.click();
+        } finally {
+          link.remove();
+        }
+      } finally {
+        setTimeout(() => window.URL.revokeObjectURL(url), 30000);
       }
-
-      const r = parseInt(c.slice(1, 3), 16) / 255;
-      const g = parseInt(c.slice(3, 5), 16) / 255;
-      const b = parseInt(c.slice(5, 7), 16) / 255;
-
-      if (offset + 4 <= buffer.byteLength) view.setFloat32(offset, r, false);
-      offset += 4;
-      if (offset + 4 <= buffer.byteLength) view.setFloat32(offset, g, false);
-      offset += 4;
-      if (offset + 4 <= buffer.byteLength) view.setFloat32(offset, b, false);
-      offset += 4;
-
-      if (offset + 2 <= buffer.byteLength) view.setUint16(offset, 0x0000);
-      offset += 2;
-    });
-
-    if (offset + 2 <= buffer.byteLength) view.setUint16(offset, 0xc002);
-    offset += 2;
-
-    return buffer.slice(0, offset);
+      setSnackbar({ open: true, message: "ASE download started." });
+    } catch {
+      setSnackbar({ open: true, message: "Could not export this palette as ASE." });
+    }
   };
 
   const handleDownloadPNG = async () => {
@@ -1628,11 +1574,7 @@ export default function NatureColorPaletteClient() {
                 fullWidth
                 variant="outlined"
                 startIcon={<ContentCopy fontSize="24px" />}
-                onClick={() => {
-                  const allColors = selectedPalette.colorPalette.join(", ");
-                  navigator.clipboard.writeText(allColors);
-                  setSnackbar({ open: true, message: "All colors copied!" });
-                }}
+                onClick={() => copyText(selectedPalette.colorPalette.join(", "), "All colors copied!")}
                 sx={{
                   borderColor: "#4CAF50",
                   color: "#4CAF50",

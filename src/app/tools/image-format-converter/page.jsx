@@ -13,7 +13,7 @@ export const metadata = {
   title:
     "Image Format Converter | Convert JPG, PNG, WEBP, GIF Online - ToolsHub",
   description:
-    "Convert images between formats like JPG, PNG, WEBP, GIF, BMP, and more instantly with ToolsHub's free online Image Format Converter.",
+    "Export images as JPG, PNG, WebP or GIF in your browser. Combine multiple images into an animated GIF with ToolsHub.",
   keywords: [
     "image format converter",
     "convert jpg to png",
@@ -54,7 +54,7 @@ export default function page() {
               "@type": "WebPage",
               name: "Image Format Converter",
               description:
-                "Convert images between JPG, PNG, WEBP, GIF, and other formats instantly using ToolsHub’s free online converter.",
+                "Export images as JPG, PNG, WebP or GIF using ToolsHub’s free online converter.",
               url: `${TOOLSHUB_BASE_URL}/tools/image-format-converter`,
               publisher: {
                 "@type": "Organization",

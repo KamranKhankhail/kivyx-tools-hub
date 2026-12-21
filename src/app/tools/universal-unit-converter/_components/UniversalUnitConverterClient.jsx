@@ -94,6 +94,76 @@ const factorial = (n) => {
   return result;
 };
 // ===== COMPLETE CONVERSION LOGIC WITH ALL YOUR CONVERTERS =====
+const storageFactors = {
+  "Byte (B)": 1,
+  "Bit (b)": 1 / 8,
+  "Kilobyte (kB)": 1000 ** 1,
+  "Kibibyte (KiB)": 1024 ** 1,
+  "Megabyte (MB)": 1000 ** 2,
+  "Mebibyte (MiB)": 1024 ** 2,
+  "Gigabyte (GB)": 1000 ** 3,
+  "Gibibyte (GiB)": 1024 ** 3,
+  "Terabyte (TB)": 1000 ** 4,
+  "Tebibyte (TiB)": 1024 ** 4,
+  "Petabyte (PB)": 1000 ** 5,
+  "Pebibyte (PiB)": 1024 ** 5,
+  "Exabyte (EB)": 1000 ** 6,
+  "Exbibyte (EiB)": 1024 ** 6,
+  Nibble: 0.5,
+  "Kilobit (kb)": 1000 ** 1 / 8,
+  "Kibibit (Kib)": 1024 ** 1 / 8,
+  "Megabit (Mb)": 1000 ** 2 / 8,
+  "Mebibit (Mib)": 1024 ** 2 / 8,
+  "Gigabit (Gb)": 1000 ** 3 / 8,
+  "Gibibit (Gib)": 1024 ** 3 / 8,
+  "Terabit (Tb)": 1000 ** 4 / 8,
+  "Tebibit (Tib)": 1024 ** 4 / 8,
+  "Petabit (Pb)": 1000 ** 5 / 8,
+  "Pebibit (Pib)": 1024 ** 5 / 8,
+  "Exabit (Eb)": 1000 ** 6 / 8,
+  "Exbibit (Eib)": 1024 ** 6 / 8,
+  Character: 1, // Assuming 1 byte per character (ASCII/UTF-8 single-byte)
+  Word: 2, // Assuming a 16-bit word
+  "MAPM-word": 4, // Placeholder for a multi-precision arithmetic word, assuming 32-bit
+  "Quadruple-word": 8, // Assuming 64-bit
+  Block: 512, // Common block size
+  'Floppy disk (3.5", DD)': 720 * 1024, // 720 KB
+  'Floppy disk (3.5", HD)': 1.44 * 1024 * 1024, // 1.44 MB
+  'Floppy disk (3.5", ED)': 2.88 * 1024 * 1024, // 2.88 MB
+  'Floppy disk (5.25", DD)': 360 * 1024, // 360 KB
+  'Floppy disk (5.25", HD)': 1.2 * 1024 * 1024, // 1.2 MB
+  "Zip 100": 100 * 1000 * 1000, // 100 MB (decimal)
+  "Zip 250": 250 * 1000 * 1000, // 250 MB (decimal)
+  "Jaz 1GB": 1 * 1000 * 1000 * 1000, // 1 GB (decimal)
+  "Jaz 2GB": 2 * 1000 * 1000 * 1000, // 2 GB (decimal)
+  "CD (74 minute)": 650 * 1024 * 1024, // 650 MB (binary)
+  "CD (80 minute)": 700 * 1024 * 1024, // 700 MB (binary)
+  "DVD (1 layer, 1 side)": 4.7 * 1e9, // 4.7 GB (decimal)
+  "DVD (2 layer, 1 side)": 8.5 * 1e9, // 8.5 GB (decimal)
+  "DVD (1 layer, 2 side)": 9.4 * 1e9, // 9.4 GB (decimal)
+  "DVD (2 layer, 2 side)": 17 * 1e9, // 17 GB (decimal)
+};
+
+// Calculate whole bytes from the normalized decimal input without rounding through
+// a Number first. Bound the amount of work for arbitrarily long pasted inputs.
+function getWholeStorageBytes(input, fromUnit) {
+  const raw = input.trim();
+  if (raw.length > 340) return null;
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(raw);
+  if (!match || !Object.hasOwn(storageFactors, fromUnit)) return null;
+  const [, sign, whole, fraction = "", exponent = "0"] = match;
+  const bitsPerUnit = storageFactors[fromUnit] * 8;
+  if (!Number.isInteger(bitsPerUnit)) return null;
+  const shift = Number(exponent) - fraction.length;
+  if (Math.abs(shift) > 660) return null;
+  let numerator = BigInt(whole + fraction) * BigInt(bitsPerUnit);
+  let denominator = BigInt(8);
+  if (shift > 0) numerator *= BigInt(10) ** BigInt(shift);
+  if (shift < 0) denominator *= BigInt(10) ** BigInt(-shift);
+  if (numerator % denominator !== BigInt(0)) return null;
+  return (sign === "-" ? -numerator : numerator) / denominator;
+}
+
 const converters = {
   "Length / Distance": {
     units: [
@@ -2067,91 +2137,8 @@ const converters = {
     ],
   },
   "Data Storage": {
-    units: [
-      "Byte (B)", // Changed from B
-      "Kilobyte (KB)",
-      "Megabyte (MB)",
-      "Gigabyte (GB)",
-      "Terabyte (TB)",
-      "Petabyte (PB)",
-      "Bit (b)", // Added
-      "Nibble", // Added
-      "Character", // Added (assuming 1 byte)
-      "Word", // Added (assuming 2 bytes, but can vary)
-      "MAPM-word", // Added (placeholder, assuming 4 bytes for generic large word)
-      "Quadruple-word", // Added (placeholder, assuming 8 bytes)
-      "Block", // Added (placeholder, assuming 512 bytes)
-      "Kilobit (kb)", // Added
-      "Kilobyte (10^3 bytes)", // Added (decimal KB)
-      "Megabit (Mb)", // Added
-      "Megabyte (10^6 bytes)", // Added (decimal MB)
-      "Gigabit (Gb)", // Added
-      "Gigabyte (10^9 bytes)", // Added (decimal GB)
-      "Terabit (Tb)", // Added
-      "Terabyte (10^12 bytes)", // Added (decimal TB)
-      "Petabit (Pb)", // Added
-      "Petabyte (10^15 bytes)", // Added (decimal PB)
-      "Exabit (Eb)", // Added
-      "Exabyte (EB)", // Added
-      "Exabyte (10^18 bytes)", // Added (decimal EB)
-      'Floppy disk (3.5", DD)', // Added (Double Density, 720 KB)
-      'Floppy disk (3.5", HD)', // Added (High Density, 1.44 MB)
-      'Floppy disk (3.5", ED)', // Added (Extra-high Density, 2.88 MB)
-      'Floppy disk (5.25", DD)', // Added (Double Density, 360 KB)
-      'Floppy disk (5.25", HD)', // Added (High Density, 1.2 MB)
-      "Zip 100", // Added
-      "Zip 250", // Added
-      "Jaz 1GB", // Added
-      "Jaz 2GB", // Added
-      "CD (74 minute)", // Added
-      "CD (80 minute)", // Added
-      "DVD (1 layer, 1 side)", // Added
-      "DVD (2 layer, 1 side)", // Added
-      "DVD (1 layer, 2 side)", // Added
-      "DVD (2 layer, 2 side)", // Added
-    ],
-    factors: {
-      "Byte (B)": 1,
-      "Kilobyte (KB)": 1024,
-      "Megabyte (MB)": 1024 ** 2,
-      "Gigabyte (GB)": 1024 ** 3,
-      "Terabyte (TB)": 1024 ** 4,
-      "Petabyte (PB)": 1024 ** 5,
-      "Bit (b)": 1 / 8,
-      Nibble: 0.5, // 4 bits = 0.5 bytes
-      Character: 1, // Assuming 1 byte per character (ASCII/UTF-8 single-byte)
-      Word: 2, // Assuming a 16-bit word
-      "MAPM-word": 4, // Placeholder for a multi-precision arithmetic word, assuming 32-bit
-      "Quadruple-word": 8, // Assuming 64-bit
-      Block: 512, // Common block size
-      "Kilobit (kb)": 1000 / 8, // 1000 bits
-      "Kilobyte (10^3 bytes)": 1000, // Decimal Kilobyte
-      "Megabit (Mb)": 1000000 / 8, // 10^6 bits
-      "Megabyte (10^6 bytes)": 1000000, // Decimal Megabyte
-      "Gigabit (Gb)": 1000000000 / 8, // 10^9 bits
-      "Gigabyte (10^9 bytes)": 1000000000, // Decimal Gigabyte
-      "Terabit (Tb)": 1e12 / 8, // 10^12 bits
-      "Terabyte (10^12 bytes)": 1e12, // Decimal Terabyte
-      "Petabit (Pb)": 1e15 / 8, // 10^15 bits
-      "Petabyte (10^15 bytes)": 1e15, // Decimal Petabyte
-      "Exabit (Eb)": 1e18 / 8, // 10^18 bits
-      "Exabyte (EB)": 1e18, // Decimal Exabyte (10^18 bytes)
-      'Floppy disk (3.5", DD)': 720 * 1024, // 720 KB
-      'Floppy disk (3.5", HD)': 1.44 * 1024 * 1024, // 1.44 MB
-      'Floppy disk (3.5", ED)': 2.88 * 1024 * 1024, // 2.88 MB
-      'Floppy disk (5.25", DD)': 360 * 1024, // 360 KB
-      'Floppy disk (5.25", HD)': 1.2 * 1024 * 1024, // 1.2 MB
-      "Zip 100": 100 * 1000 * 1000, // 100 MB (decimal)
-      "Zip 250": 250 * 1000 * 1000, // 250 MB (decimal)
-      "Jaz 1GB": 1 * 1000 * 1000 * 1000, // 1 GB (decimal)
-      "Jaz 2GB": 2 * 1000 * 1000 * 1000, // 2 GB (decimal)
-      "CD (74 minute)": 650 * 1024 * 1024, // 650 MB (binary)
-      "CD (80 minute)": 700 * 1024 * 1024, // 700 MB (binary)
-      "DVD (1 layer, 1 side)": 4.7 * 1e9, // 4.7 GB (decimal)
-      "DVD (2 layer, 1 side)": 8.5 * 1e9, // 8.5 GB (decimal)
-      "DVD (1 layer, 2 side)": 9.4 * 1e9, // 9.4 GB (decimal)
-      "DVD (2 layer, 2 side)": 17 * 1e9, // 17 GB (decimal)
-    },
+    factors: storageFactors,
+    units: Object.keys(storageFactors),
     type: "unit",
     keywords: [
       "bytes",
@@ -6212,7 +6199,7 @@ for (const group in categoryGroups) {
   });
 }
 // ===== SMART FORMATTING =====
-const formatNumber = (num) => {
+const formatNumber = (num, locale) => {
   if (
     num === null ||
     num === undefined ||
@@ -6231,7 +6218,7 @@ const formatNumber = (num) => {
     return num.toFixed(8).replace(/\.?0+$/, "");
   if (absNum < 1) return num.toFixed(6).replace(/\.?0+$/, "");
   if (Math.abs(num - Math.round(num)) < 0.0001)
-    return Math.round(num).toLocaleString();
+    return Math.round(num).toLocaleString(locale);
 
   return num.toFixed(4).replace(/\.?0+$/, "");
 };
@@ -7003,6 +6990,9 @@ const filterAndSortCalculators = (query, allConverters) => {
 };
 
 export default function UniversalUnitConverterClient() {
+  // Match the server on first render, then use the browser’s locale.
+  const [numberLocale, setNumberLocale] = useState("en-US");
+  useEffect(() => setNumberLocale(new Intl.NumberFormat().resolvedOptions().locale), []);
   const [selectedCategory, setSelectedCategory] = useState("Length / Distance");
   const [value, setValue] = useState("1");
   const [fromUnit, setFromUnit] = useState("Meter (m)"); // Initialized with default unit
@@ -7060,6 +7050,21 @@ export default function UniversalUnitConverterClient() {
       : null;
 
   const hasUnitResult = typeof mainResult === "number" && Number.isFinite(mainResult);
+  const isStorage = selectedCategory === "Data Storage";
+  const wholeStorageBytes = isStorage && canCalculateUnit ? getWholeStorageBytes(value, fromUnit) : null;
+  const displayUnitResult = (result, unit, forClipboard = false) => {
+    if (isStorage && unit === "Byte (B)" && wholeStorageBytes !== null) {
+      return forClipboard ? wholeStorageBytes.toString() : wholeStorageBytes.toLocaleString(numberLocale);
+    }
+    if (isStorage) {
+      const rounded = Number(result.toPrecision(9));
+      const formatted = Math.abs(rounded) >= 1e12 || (rounded !== 0 && Math.abs(rounded) < 1e-6)
+        ? rounded.toExponential()
+        : forClipboard ? String(rounded) : rounded.toLocaleString(numberLocale, { maximumSignificantDigits: 9 });
+      return rounded !== result || Math.abs(result) > Number.MAX_SAFE_INTEGER ? `≈ ${formatted}` : formatted;
+    }
+    return formatNumber(result, numberLocale);
+  };
   const allResults =
     canCalculateUnit
       ? currentConverter.units.map((unit) => ({
@@ -8484,11 +8489,11 @@ export default function UniversalUnitConverterClient() {
                     : "pointer", // No copy on click for calculator
               }}
               onClick={() => {
-                if (selectedCategory !== "Scientific Calculator") {
-                  // Only copy on click for non-calculator types
+                if (selectedCategory !== "Scientific Calculator" &&
+                    (currentConverter.type !== "unit" || hasUnitResult)) {
                   const textToCopy =
                     currentConverter.type === "unit"
-                      ? `${formatNumber(mainResult)} ${toUnit}`
+                      ? `${displayUnitResult(mainResult, toUnit, true)} ${toUnit}`
                       : String(calculatorResult).replace(/<[^>]*>?/gm, "");
                   copyToClipboard(textToCopy);
                 }
@@ -8579,7 +8584,7 @@ export default function UniversalUnitConverterClient() {
                   ? <output aria-label="Conversion result" aria-live="polite">
                     {numValue === null ? "—" :
                       pendingCurrency ? ratesError || "Loading rates..." :
-                      hasUnitResult ? formatNumber(mainResult) :
+                      hasUnitResult ? displayUnitResult(mainResult, toUnit) :
                       typeof mainResult === "string" ? mainResult : "Result is outside the supported range."}
                     </output>
                   : selectedCategory === "Scientific Calculator"
@@ -8670,10 +8675,11 @@ export default function UniversalUnitConverterClient() {
                 (currentConverter.type === "unit" && hasUnitResult)) &&
                 selectedCategory !== "Scientific Calculator" && (
                   <button
-                    onClick={() => {
+                    onClick={(event) => {
+                      event.stopPropagation();
                       const textToCopy =
                         currentConverter.type === "unit"
-                          ? `${formatNumber(mainResult)} ${toUnit}`
+                          ? `${displayUnitResult(mainResult, toUnit, true)} ${toUnit}`
                           : String(calculatorResult).replace(/<[^>]*>?/gm, "");
                       copyToClipboard(textToCopy);
                     }}
@@ -9170,7 +9176,7 @@ export default function UniversalUnitConverterClient() {
                             wordBreak: "break-all",
                           }}
                         >
-                          {formatNumber(item.value)}
+                          {displayUnitResult(item.value, item.unit)}
                         </span>
                       </div>
                     </div>

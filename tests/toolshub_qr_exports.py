@@ -74,8 +74,8 @@ with sync_playwright() as p:
         def export(kind, payload, logo=False):
             with page.expect_download() as event:
                 buttons[kind].click()
-            check_file(event.value, kind, payload, logo)
             expect(page.get_by_text(kind.upper() + " download started.", exact=True)).to_be_visible()
+            check_file(event.value, kind, payload, logo)
 
         for payload in samples:
             value.fill(payload)
@@ -118,7 +118,7 @@ with sync_playwright() as p:
         page.wait_for_timeout(1200)
         assert len(downloads) == before
         expect(buttons["png"]).to_be_disabled()
-        page.evaluate("HTMLCanvasElement.prototype.toBlob = window.qaToBlob")
+        page.evaluate("() => { HTMLCanvasElement.prototype.toBlob = window.qaToBlob; }")
         generate.click()
         export("png", "Unsaved replacement value")
         assert not errors and not uploads, (errors, uploads)

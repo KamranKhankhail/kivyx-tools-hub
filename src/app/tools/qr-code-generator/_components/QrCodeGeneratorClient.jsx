@@ -244,13 +244,57 @@ const frameData = {
   // Add more frame styles as needed
 };
 
+const QR_EXPORT_SIZE = 1200;
+const QR_FORMATS = { jpg: "image/jpeg", png: "image/png", svg: "image/svg+xml" };
+
+// qr-code-styling's byte encoder drops the high byte of UTF-16 code units.
+// Feed it UTF-8 bytes explicitly for non-ASCII data, while preserving its ASCII modes.
+function qrPayloadOptions(value) {
+  if (!/[^\x00-\x7F]/.test(value)) return { data: value };
+  const bytes = new TextEncoder().encode(value);
+  return {
+    data: Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""),
+    qrOptions: { mode: "Byte" },
+  };
+}
+
+async function readQrBlob(qr, format) {
+  // An unavailable logo or raster decoder can leave the library promise pending.
+  let timer;
+  try {
+    const blob = await Promise.race([
+      qr.getRawData(format),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("QR rendering timed out")), 15000);
+      }),
+    ]);
+    if (!blob?.size || blob.type !== QR_FORMATS[format]) {
+      throw new Error("The requested QR format could not be rendered");
+    }
+    return blob;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default function QrCodeGeneratorClient() {
   const [activeComponentIndex, setActiveComponentIndex] = useState(0); // New state for active button index, default to URL (index 0)
   const [ActiveComponent, setActiveComponent] = useState(null);
 
   const [activeValue, setActiveValue] = useState("");
-  const [qrValue, setQrValue] = useState("https://example.com");
-  const qrCodeRef = useRef(null); // Ref for the QRCodeStyling instance
+  const [generated, setGenerated] = useState(null);
+  const [busy, setBusy] = useState("");
+  const currentBusy = useRef(false);
+  const draft = useRef("");
+  const draftRevision = useRef(0);
+  const canExport = Boolean(generated && generated.type === activeComponentIndex && generated.value === activeValue);
+  const setDraftValue = useCallback((value) => {
+    if (value !== draft.current) {
+      draft.current = value;
+      draftRevision.current += 1;
+      setActiveValue(value);
+    }
+  }, []);
   const qrCodeContainerRef = useRef(null); // Ref for the div where QR code is appended
   const frameRef = useRef(null); // Ref for the entire QR code preview box (including frame)
 
@@ -271,85 +315,6 @@ export default function QrCodeGeneratorClient() {
   // Get current frame data based on selection
   const currentFrame = frameData[selectedFrame];
 
-  useEffect(() => {
-    // Set initial active component based on activeComponentIndex
-    setActiveComponent(
-      () => qrCodesButtonsData[activeComponentIndex].openingComponent
-    );
-
-    // Initialize QRCodeStyling only once
-    if (!qrCodeRef.current) {
-      qrCodeRef.current = new QRCodeStyling({
-        width: qrCodeDisplaySize, // Use new state
-        height: qrCodeDisplaySize, // Use new state
-        data: qrValue,
-        dotsOptions: {
-          color: dotColor,
-          type: dotType,
-        },
-        cornersSquareOptions: {
-          type: cornerSquareType,
-          color: dotColor,
-        },
-        cornersDotOptions: {
-          type: cornerDotType,
-          color: dotColor,
-        },
-        image: qrLogo,
-        imageOptions: {
-          crossOrigin: "anonymous",
-          margin: 0,
-        },
-      });
-      if (qrCodeContainerRef.current) {
-        qrCodeRef.current.append(qrCodeContainerRef.current);
-      }
-    }
-  }, []); // Empty dependency array means this runs only once on mount
-
-  useEffect(() => {
-    // Update QR code whenever relevant state changes
-    if (qrCodeRef.current) {
-      // Ensure size is at least 100 to prevent rendering errors
-      const safeSize = Math.max(100, Number(qrCodeDisplaySize) || 100); // Handle empty string gracefully
-      qrCodeRef.current.update({
-        width: safeSize, // Update width
-        height: safeSize, // Update height
-        data: qrValue,
-        dotsOptions: {
-          color: dotColor,
-          type: dotType,
-        },
-        cornersSquareOptions: {
-          type: cornerSquareType,
-          color: dotColor,
-        },
-        cornersDotOptions: {
-          type: cornerDotType,
-          color: dotColor,
-        },
-        image: qrLogo,
-        imageOptions: {
-          crossOrigin: "anonymous",
-          margin: 0,
-          imageSize: 0.4,
-        },
-      });
-    }
-  }, [
-    qrValue,
-    dotColor,
-    dotType,
-    cornerSquareType,
-    cornerDotType,
-    qrLogo,
-    qrCodeDisplaySize,
-  ]); // Add qrCodeDisplaySize to dependency array
-  useEffect(() => {
-    // Reset activeValue when ActiveComponent changes
-    setActiveValue("");
-  }, [ActiveComponent]);
-
   const [history, setHistory] = useState([]);
   const [toast, setToast] = useState({
     open: false,
@@ -357,99 +322,109 @@ export default function QrCodeGeneratorClient() {
     severity: "success",
   });
 
-  const handleGenerate = () => {
+  const makeQr = useCallback((value) => new QRCodeStyling({
+    type: "svg",
+    width: QR_EXPORT_SIZE,
+    height: QR_EXPORT_SIZE,
+    ...qrPayloadOptions(value),
+    // Version 1 has 21 modules. Reserving 4 of (21 + 8) on each
+    // side guarantees at least four clear modules even on the smallest QR.
+    margin: Math.ceil((QR_EXPORT_SIZE * 4) / 29),
+    dotsOptions: { color: dotColor, type: dotType },
+    cornersSquareOptions: { type: cornerSquareType, color: dotColor },
+    cornersDotOptions: { type: cornerDotType, color: dotColor },
+    image: qrLogo,
+    imageOptions: { crossOrigin: "anonymous", margin: 6, imageSize: 0.3, saveAsBlob: true },
+    backgroundOptions: { color: "#ffffff" },
+  }), [dotColor, dotType, cornerSquareType, cornerDotType, qrLogo]);
+
+  useEffect(() => {
+    // Draw only the current explicitly generated data; ignore previous work after an edit.
+    const container = qrCodeContainerRef.current;
+    if (!container || !canExport) return;
+    let cancelled = false;
+    async function render() {
+      try {
+        const qr = makeQr(generated.value);
+        await readQrBlob(qr, "svg");
+        if (!cancelled) qr.append(container);
+      } catch {
+        if (!cancelled) {
+          setGenerated(null);
+          setToast({ open: true, message: "Could not render this QR. Try removing the logo or shortening the data.", severity: "error" });
+        }
+      }
+    }
+    render();
+    return () => {
+      cancelled = true;
+      container.replaceChildren();
+    };
+  }, [canExport, generated, makeQr]);
+
+  const handleGenerate = async () => {
+    if (currentBusy.current) return;
     if (!activeValue.trim()) {
       setToast({ open: true, message: "Enter some data!", severity: "error" });
       return;
     }
 
-    setQrValue(activeValue);
-    setHistory((prev) => [...prev, activeValue]);
-    setToast({ open: true, message: "QR generated!", severity: "success" });
+    const revision = draftRevision.current;
+    currentBusy.current = true;
+    setBusy("generate");
+    setToast((previous) => ({ ...previous, open: false }));
+    try {
+      const qr = makeQr(activeValue);
+      await readQrBlob(qr, "svg");
+      if (revision !== draftRevision.current) return;
+      setGenerated({ value: activeValue, type: activeComponentIndex });
+      setHistory((prev) => [...prev, activeValue]);
+      setToast({ open: true, message: "QR generated.", severity: "success" });
+    } catch {
+      if (revision === draftRevision.current) {
+        setGenerated(null);
+        setToast({ open: true, message: "Could not generate this QR. Try shortening the data or removing the logo.", severity: "error" });
+      }
+    } finally {
+      currentBusy.current = false;
+      setBusy("");
+    }
   };
 
-  const DOWNLOAD_RESOLUTION = 1200; // Hardcoded high resolution for downloads
-
-  const createDownloadQrCode = useCallback(() => {
-    return new QRCodeStyling({
-      width: DOWNLOAD_RESOLUTION, // Use hardcoded high resolution
-      height: DOWNLOAD_RESOLUTION, // Use hardcoded high resolution
-      data: qrValue,
-      dotsOptions: {
-        color: dotColor,
-        type: dotType,
-      },
-      cornersSquareOptions: {
-        type: cornerSquareType,
-        color: dotColor,
-      },
-      cornersDotOptions: {
-        type: cornerDotType,
-        color: dotColor,
-      },
-      image: qrLogo,
-      imageOptions: {
-        crossOrigin: "anonymous",
-        margin: 20, // Add 20 pixels of white margin around the entire QR code in the downloaded image
-      },
-      backgroundOptions: {
-        // Explicitly set white background for downloaded QR code
-        color: "#ffffff",
-      },
-      margin: 40,
-    });
-  }, [qrValue, dotColor, dotType, cornerSquareType, cornerDotType, qrLogo]);
-
-  const handleDownloadJpg = useCallback(() => {
+  const handleDownload = async (format) => {
+    if (!canExport || currentBusy.current) return;
+    const revision = draftRevision.current;
+    currentBusy.current = true;
+    setBusy(format);
+    setToast((previous) => ({ ...previous, open: false }));
     try {
-      const tempQrCode = createDownloadQrCode();
-      tempQrCode.download({
-        extension: "jpg",
-        name: "qrcode",
-      });
-      setToast({ open: true, message: "JPG downloaded!", severity: "success" });
-    } catch (error) {
-      console.error("Error generating JPG:", error);
-      setToast({
-        open: true,
-        message: "Failed to download JPG.",
-        severity: "error",
-      });
+      const qr = makeQr(generated.value);
+      const blob = await readQrBlob(qr, format);
+      if (revision !== draftRevision.current) return;
+      const url = URL.createObjectURL(blob);
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `qrcode.${format}`;
+        document.body.appendChild(link);
+        try {
+          link.click();
+        } finally {
+          link.remove();
+        }
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
+      setToast({ open: true, message: `${format.toUpperCase()} download started.`, severity: "success" });
+    } catch {
+      if (revision === draftRevision.current) {
+        setToast({ open: true, message: `Could not download ${format.toUpperCase()}. Try again or choose another format.`, severity: "error" });
+      }
+    } finally {
+      currentBusy.current = false;
+      setBusy("");
     }
-  }, [createDownloadQrCode]);
-
-  const handleDownloadPng = useCallback(() => {
-    try {
-      const tempQrCode = createDownloadQrCode();
-      tempQrCode.download({
-        extension: "png",
-        name: "qrcode",
-      });
-      setToast({ open: true, message: "PNG downloaded!", severity: "success" });
-    } catch (error) {
-      console.error("Error generating PNG:", error);
-      setToast({
-        open: true,
-        message: "Failed to download PNG.",
-        severity: "error",
-      });
-    }
-  }, [createDownloadQrCode]);
-  const handleDownloadSvg = useCallback(() => {
-    if (qrCodeRef.current) {
-      qrCodeRef.current.download({
-        extension: "svg",
-        name: "qrcode",
-      });
-      setToast({ open: true, message: "SVG downloaded!", severity: "success" });
-    } else {
-      setToast({
-        open: true,
-        message: "QR code not ready for SVG download.",
-        severity: "error",
-      });
-    }
-  }, []);
+  };
 
   // Calculate dynamic dimensions for the frame container based on qrCodeDisplaySize
   const safeQrCodeDisplaySize = Math.max(100, Number(qrCodeDisplaySize) || 100);
@@ -624,6 +599,7 @@ export default function QrCodeGeneratorClient() {
                         boxShadow: "none", // Ensure no shadow by default or on hover
                       }}
                       onClick={() => {
+                        if (activeComponentIndex !== index) setDraftValue("");
                         setActiveComponent(() => qrCodeButton.openingComponent);
                         setActiveComponentIndex(index);
                         setIsMenuOpen(false); // Close menu after selection on mobile
@@ -640,11 +616,11 @@ export default function QrCodeGeneratorClient() {
           <Stack sx={{ pt: "6px" }}>
             <Stack sx={{ pt: "50px" }}>
               {ActiveComponent === null ? (
-                <UrlScreen value={activeValue} setValue={setActiveValue} />
+                <UrlScreen value={activeValue} setValue={setDraftValue} />
               ) : (
                 <ActiveComponent
                   value={activeValue}
-                  setValue={setActiveValue}
+                  setValue={setDraftValue}
                 />
               )}
             </Stack>
@@ -670,9 +646,10 @@ export default function QrCodeGeneratorClient() {
                 boxShadow: "none",
               },
             }}
+            disabled={Boolean(busy)}
             onClick={handleGenerate}
           >
-            Generate QR code
+            {busy === "generate" ? "Generating…" : "Generate QR code"}
           </Button>
         </Grid>
 
@@ -743,13 +720,19 @@ export default function QrCodeGeneratorClient() {
                 left: currentFrame.qrRelativeLeft || "auto",
                 // Additional styling for the QR code canvas itself if needed
                 zIndex: 2, // QR code on top of the frame image
-                display: "flex",
+                display: canExport ? "flex" : "none",
                 alignItems: "center",
                 justifyContent: "center",
+                "& > svg": { maxWidth: "100%", height: "auto" },
                 // Apply qrStyles for basic frames
                 ...(currentFrame.qrStyles || {}),
               }}
             />
+            {!canExport && (
+              <Typography role="status" variant="body2" sx={{ textAlign: "center" }}>
+                {generated ? "Data changed. Generate a new QR code to download." : "Generate a QR code to see your preview."}
+              </Typography>
+            )}
           </Box>
 
           {/* Moved QR Code Size input here */}
@@ -843,7 +826,9 @@ export default function QrCodeGeneratorClient() {
             {/* Download JPG Button */}
             <Button
               variant="contained"
-              onClick={handleDownloadJpg}
+              aria-label="Download JPG"
+              disabled={!canExport || Boolean(busy)}
+              onClick={() => handleDownload("jpg")}
               sx={{
                 bgcolor: theme.palette.primary.main, // green
                 color: "#fff",
@@ -877,7 +862,9 @@ export default function QrCodeGeneratorClient() {
             {/* Download PNG Button (New) */}
             <Button
               variant="contained"
-              onClick={handleDownloadPng} // Use new PNG download handler
+              aria-label="Download PNG"
+              disabled={!canExport || Boolean(busy)}
+              onClick={() => handleDownload("png")}
               sx={{
                 bgcolor: theme.palette.primary.main, // green
                 color: "#fff",
@@ -908,10 +895,12 @@ export default function QrCodeGeneratorClient() {
                 <Typography sx={{ fontSize: 10 }}>PNG</Typography>
               </Box>
             </Button>
-            {/* Download SVG/EPS Button */}
+            {/* Download SVG Button */}
             <Button
               variant="contained"
-              onClick={handleDownloadSvg}
+              aria-label="Download SVG"
+              disabled={!canExport || Boolean(busy)}
+              onClick={() => handleDownload("svg")}
               sx={{
                 color: theme.palette.primary.main,
                 bgcolor: "#fff",
@@ -943,7 +932,7 @@ export default function QrCodeGeneratorClient() {
                 <Typography sx={{ fontWeight: 700, fontSize: "12px" }}>
                   PRINT QUALITY
                 </Typography>
-                <Typography sx={{ fontSize: 10 }}>SVG/EPS</Typography>
+                <Typography sx={{ fontSize: 10 }}>SVG</Typography>
               </Box>
             </Button>
           </Stack>

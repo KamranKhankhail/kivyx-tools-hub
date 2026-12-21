@@ -13,7 +13,7 @@ if proxy := os.getenv("TOOLSHUB_BROWSER_PROXY"):
 with sync_playwright() as p:
     browser = p.chromium.launch(**launch)
     for width, locale, scheme in [(320, "en-US", "light"), (390, "de-DE", "dark"),
-                                  (1440, "ar", "light")]:
+                                  (1440, "ar-EG", "light")]:
         context = browser.new_context(
             viewport={"width": width, "height": 850}, locale=locale, color_scheme=scheme,
             permissions=["clipboard-read", "clipboard-write"])
@@ -52,7 +52,7 @@ with sync_playwright() as p:
         exact_bytes("1", "Exabyte (EB)", "1000000000000000000")
         exact_bytes("1", "Exbibyte (EiB)", "1152921504606846976")
         exact_bytes("9007199254740993", "Byte (B)", "9007199254740993")
-        localized_input = {"en-US": "1.5", "de-DE": "1,5", "ar": "١٫٥"}[locale]
+        localized_input = {"en-US": "1.5", "de-DE": "1,5", "ar-EG": "١٫٥"}[locale]
         exact_bytes(localized_input, "Gigabyte (GB)", "1500000000")
         exact_bytes("-1.25e2", "Kilobyte (kB)", "-125000")
         convert("4", "Terabyte (TB)", "Tebibyte (TiB)")

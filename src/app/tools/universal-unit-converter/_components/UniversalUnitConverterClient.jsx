@@ -6199,7 +6199,7 @@ for (const group in categoryGroups) {
   });
 }
 // ===== SMART FORMATTING =====
-const formatNumber = (num) => {
+const formatNumber = (num, locale) => {
   if (
     num === null ||
     num === undefined ||
@@ -6218,7 +6218,7 @@ const formatNumber = (num) => {
     return num.toFixed(8).replace(/\.?0+$/, "");
   if (absNum < 1) return num.toFixed(6).replace(/\.?0+$/, "");
   if (Math.abs(num - Math.round(num)) < 0.0001)
-    return Math.round(num).toLocaleString();
+    return Math.round(num).toLocaleString(locale);
 
   return num.toFixed(4).replace(/\.?0+$/, "");
 };
@@ -6990,6 +6990,9 @@ const filterAndSortCalculators = (query, allConverters) => {
 };
 
 export default function UniversalUnitConverterClient() {
+  // Match the server on first render, then use the browser’s locale.
+  const [numberLocale, setNumberLocale] = useState("en-US");
+  useEffect(() => setNumberLocale(new Intl.NumberFormat().resolvedOptions().locale), []);
   const [selectedCategory, setSelectedCategory] = useState("Length / Distance");
   const [value, setValue] = useState("1");
   const [fromUnit, setFromUnit] = useState("Meter (m)"); // Initialized with default unit
@@ -7051,16 +7054,16 @@ export default function UniversalUnitConverterClient() {
   const wholeStorageBytes = isStorage && canCalculateUnit ? getWholeStorageBytes(value, fromUnit) : null;
   const displayUnitResult = (result, unit, forClipboard = false) => {
     if (isStorage && unit === "Byte (B)" && wholeStorageBytes !== null) {
-      return forClipboard ? wholeStorageBytes.toString() : wholeStorageBytes.toLocaleString();
+      return forClipboard ? wholeStorageBytes.toString() : wholeStorageBytes.toLocaleString(numberLocale);
     }
     if (isStorage) {
       const rounded = Number(result.toPrecision(9));
       const formatted = Math.abs(rounded) >= 1e12 || (rounded !== 0 && Math.abs(rounded) < 1e-6)
         ? rounded.toExponential()
-        : forClipboard ? String(rounded) : rounded.toLocaleString(undefined, { maximumSignificantDigits: 9 });
+        : forClipboard ? String(rounded) : rounded.toLocaleString(numberLocale, { maximumSignificantDigits: 9 });
       return rounded !== result || Math.abs(result) > Number.MAX_SAFE_INTEGER ? `≈ ${formatted}` : formatted;
     }
-    return formatNumber(result);
+    return formatNumber(result, numberLocale);
   };
   const allResults =
     canCalculateUnit

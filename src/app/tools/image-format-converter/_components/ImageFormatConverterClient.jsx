@@ -1063,7 +1063,7 @@ export default function ImageFormatConverter() {
         {/* Download All Notification */}
         {hasConvertedImages && showDownloadNotification && (
           <div
-            className="mt-6 mb-8 p-4 rounded-xl flex items-center justify-between shadow-sm border relative"
+            className="mt-6 mb-8 p-4 rounded-xl flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between shadow-sm border relative"
             style={{
               background: theme.palette.secondary.greenSuccess,
               borderColor: theme.palette.primary.main,
@@ -1126,6 +1126,7 @@ export default function ImageFormatConverter() {
               </button>
               <button
                 onClick={() => setShowDownloadNotification(false)}
+                aria-label="Dismiss download notice"
                 className="p-1.5 rounded-full transition-colors cursor-pointer"
                 style={{
                   backgroundColor: theme.palette.ui.delete,
@@ -1382,6 +1383,7 @@ export default function ImageFormatConverter() {
                       {shouldShowDownloadButtonForCard ? (
                         <div className="space-y-2">
                           <button
+                            aria-label={`Download ${downloadFilenameForThisCard}`}
                             onClick={() =>
                               downloadImage(
                                 image.id,

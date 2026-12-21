@@ -59,7 +59,7 @@ with sync_playwright() as p:
             expect(download_all).to_have_count(0)
             convert.click()
             with page.expect_download() as event:
-                page.get_by_role("button", name="Download", exact=True).first.click()
+                page.get_by_role("button", name="Download synthetic.sample." + kind.lower(), exact=True).click()
             download = event.value
             assert download.suggested_filename == "synthetic.sample." + kind.lower()
             with Image.open(download.path()) as output:
@@ -99,7 +99,7 @@ with sync_playwright() as p:
         }""")
         convert.click()
         expect(page.get_by_role("alert").filter(has_text="Conversion failed")).to_contain_text("cannot export WebP")
-        expect(page.get_by_role("button", name="Download", exact=True)).to_have_count(0)
+        expect(page.get_by_role("button", name="Download synthetic.sample.webp", exact=True)).to_have_count(0)
         expect(download_all).to_have_count(0)
         picker.select_option("PNG")
         convert.click()
@@ -119,5 +119,5 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Convert", exact=True).click()
     expect(page.get_by_role("alert").filter(has_text="Conversion failed")).to_contain_text("GIF encoding could not start", timeout=10000)
     expect(page.get_by_role("button", name="Convert", exact=True)).to_be_enabled()
-    assert page.get_by_role("button", name="Download", exact=True).count() == 0
+    assert page.get_by_role("button", name="Download synthetic.sample.gif", exact=True).count() == 0
     print("PASS GIF worker failure recovers with no false download", flush=True)

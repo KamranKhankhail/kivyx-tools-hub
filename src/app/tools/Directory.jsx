@@ -103,6 +103,9 @@ export default function Directory({initialSearch, initialLocale}) {
     setQuery(next);
     replaceParameter("search", next.trim());
   }
+  // A full navigation gives browser Back a fresh, URL-backed directory state.
+  // WebKit can try to hydrate a stale directory after a client transition and reload.
+  const CardLink = words.length ? "a" : Link;
   const number = new Intl.NumberFormat(locale).format(matches.length);
   return <main className={`th-experience ${styles.main}`} lang={locale} dir={locale==="ur"?"rtl":"ltr"}>
     <header className={styles.hero}>
@@ -126,12 +129,12 @@ export default function Directory({initialSearch, initialLocale}) {
     </div>
     <div className={styles.grid}>{matches.map(({category,label,summary,path,lang})=>{
       const Icon=icons[category];
-      return <Link key={path} className={styles.card} href={"/tools/"+path}>
+      return <CardLink key={path} className={styles.card} href={"/tools/"+path}>
         <span className={styles.tile}><Icon aria-hidden size={21}/></span>
         <ArrowUpRight className={styles.arrow} aria-hidden size={19}/>
         <span className={styles.category}>{m.labels[category]}</span>
         <h2 lang={lang} dir="auto">{label}</h2><p lang={lang} dir="auto">{summary}</p>
-      </Link>;
+      </CardLink>;
     })}</div>
     {!matches.length && <div className={styles.empty}><p>{m.none}</p><button type="button" onClick={()=>{changeQuery("");setGroup("All")}}>{m.clear}</button></div>}
   </main>;

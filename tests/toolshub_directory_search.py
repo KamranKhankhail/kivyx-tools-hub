@@ -21,8 +21,11 @@ def directory_count(page, text):
 with sync_playwright() as pw:
     proxy = os.getenv("TOOLSHUB_BROWSER_PROXY")
     launch = {"proxy": {"server": proxy, "bypass": "127.0.0.1,localhost"}} if proxy else {}
-    browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BINARY"),
-                                args=["--no-sandbox", "--disable-dev-shm-usage"], **launch)
+    engine = os.getenv("TOOLSHUB_BROWSER_ENGINE", "chromium")
+    if engine == "chromium":
+        launch.update(executable_path=os.getenv("CHROMIUM_BINARY"),
+                      args=["--no-sandbox", "--disable-dev-shm-usage"])
+    browser = getattr(pw, engine).launch(**launch)
     for width in widths:
         ctx = browser.new_context(viewport={"width": width, "height": 820},
                                   color_scheme="dark" if width < 500 else "light")

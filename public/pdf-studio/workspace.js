@@ -439,7 +439,9 @@ if(i===6)h+='<p>Draw below. This is a visual signature only.</p><canvas width=90
 if(is(52,6,28,29,30)){h+='<p>Position in % from the top left of an unrotated page. Check the result before sharing.</p>'+field('x','Left %',10,'number')+field('y','Top %',20,'number');if(i!==52)h+=field('w','Width %',30,'number');if(is(29,30))h+=field('h','Height %',6,'number')}
 if(i===7)h+=select('angle','Clockwise rotation',[90,180,270])
 if(is(0,1,8,9,10,18,19,34,35,36,37))h+='<p>Copying pages can discard form behavior, bookmarks and digital signatures. Keep the original.</p>'
-if(i===13)h+=field('margin','Inset on all sides in points (content remains recoverable)',20,'number')
+if(i===13)h+=field('margin','Inset from visible edges (points)',20,'number')+
+ '<p id=cropScope>Cropping changes what is visible. Hidden content remains recoverable. This is not redaction.</p>'
+if(i===43)h+='<p>The Page column uses original page numbers. Pages with no extractable text are omitted.</p>'
 if(i===23)h+=field('meta','Title')+field('author','Author')+field('subject','Subject')
 if(i===27)h+=select('paper','Paper',['A4','Letter'])+
   '<p id=resizeScope>Fits the visible page onto new paper without stretching it. Form fields are flattened. Links and comments are removed; pages containing only annotations may be blank. This is not redaction. Keep the original.</p>'
@@ -473,7 +475,8 @@ if(is(46,47)){
  $('password').autocomplete=i===46?'new-password':'off'
  if($('again'))$('again').autocomplete='new-password'
 }
-if(i===30||i===27)$('go').setAttribute('aria-describedby',i===30?'redactionScope':'resizeScope');else $('go').removeAttribute('aria-describedby')
+const scope=({13:'cropScope',27:'resizeScope',30:'redactionScope'})[i]
+if(scope)$('go').setAttribute('aria-describedby',scope);else $('go').removeAttribute('aria-describedby')
 if($('extra')){
  $('extraChoose').onclick=()=>$('extra').click()
  $('extra').onchange=()=>$('filename').textContent=$('extra').files[0]?.name||''
@@ -507,6 +510,16 @@ function visiblePageBounds(page){
  const inner={left:Math.max(outer.left,crop.x),bottom:Math.max(outer.bottom,crop.y),
   right:Math.min(outer.right,crop.x+crop.width),top:Math.min(outer.top,crop.y+crop.height)}
  return inner.right>inner.left&&inner.top>inner.bottom?inner:outer
+}
+function cropVisiblePage(page,points,pageNumber){
+ if(points===0)return
+ const unit=page.node.lookup(PDFLib.PDFName.of('UserUnit'))
+ const value=unit instanceof PDFLib.PDFNumber?unit.asNumber():1
+ const margin=points/(Number.isFinite(value)&&value>0?value:1)
+ const {left,bottom,right,top}=visiblePageBounds(page)
+ const width=right-left,height=top-bottom
+ check(2*margin<Math.min(width,height),'Page '+pageNumber+': margin must be smaller than half the visible width and height.')
+ page.setCropBox(left+margin,bottom+margin,width-2*margin,height-2*margin)
 }
 async function fitPdfToPaper(source,target,size,degrees){
  if(source.catalog.get(PDFLib.PDFName.of('AcroForm')))source.getForm().flatten()
@@ -604,7 +617,11 @@ if(i===45){let items=Object.values(await src.getAttachments()||{});check(items.l
 if(i===30)check(Number.isInteger(num('page'))&&num('page')>=1&&num('page')<=src.numPages,'Invalid page.')
 let wanted=pages($('range')?val('range'):'all',src.numPages)
 for(let [order,pageNo] of wanted.entries()){let j=pageNo+1;if($('percent')){$('percent').hidden=false;$('percent').max=wanted.length;$('percent').value=order+1}$('status').textContent='Processing '+(order+1)+' of '+wanted.length;let p=await src.getPage(j)
-if(is(15,38,40,42,43)){texts.push((await p.getTextContent()).items.map(x=>(x.str||'')+(x.hasEOL?'\n':' ')).join('').trim());continue}
+if(is(15,38,40,42,43)){
+ const text=(await p.getTextContent()).items.map(x=>(x.str||'')+(x.hasEOL?'\n':' ')).join('').trim()
+ texts.push(i===43?{pageNumber:j,text}:text)
+ continue
+}
 let scale=(num('scale')||144)/72,v=p.getViewport({scale}),c=document.createElement('canvas');check(v.width*v.height<32000000,'Page too large. Try a lower resolution.');c.width=Math.ceil(v.width);c.height=Math.ceil(v.height);let ctx=c.getContext('2d');await p.render({canvasContext:ctx,viewport:v}).promise
 if(is(49,50)){frames.push([c.toDataURL('image/png'),v.width/scale,v.height/scale]);c.width=0;p.cleanup();continue}
 if(i===39){texts.push((await worker.recognize(c)).data.text);c.width=0;p.cleanup();continue}
@@ -622,7 +639,14 @@ z.file('word/folio.json',JSON.stringify(index));let types=await z.file('[Content
 if(i===50){let ppt=new PptxGenJS(),W=10,H=Math.min(50,Math.max(1,W*frames[0][2]/frames[0][1]));ppt.defineLayout({name:'Folio',width:W,height:H});ppt.layout='Folio';for(let [data,w,h] of frames){let s=Math.min(W/w,H/h);ppt.addSlide().addImage({data,x:(W-w*s)/2,y:(H-h*s)/2,w:w*s,h:h*s})}return save(await ppt.write({outputType:'blob'}),'pptx')}
 if(is(4,14,31))return pack()
 if(is(2,25,26,30,47)){await finish();if(i===2&&desk?.blob){let diff=(1-desk.blob.size/f.size)*100;$('status').textContent='Original '+formatSize(f.size)+' · '+(diff>0?diff.toFixed(1)+'% smaller.':'Output is larger. Try a lower resolution or keep the original.')};return}
-let t=lines[0],str=t.join('\n\n')
+let t=lines[0]
+if(i===43){
+ const rows=t.flatMap(({pageNumber,text})=>text?text.split('\n').map(line=>
+  pageNumber+',"'+line.replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"'):[])
+ check(rows.length,'No readable text found. For a scan, try OCR with a higher resolution.')
+ return save('Page,Text\r\n'+rows.join('\r\n'),'csv')
+}
+let str=t.join('\n\n')
 if(i===42)return save('PDF text comparison\nExtracted text only; images and layout were not compared. OCR was not run. Pages are paired by page number.\n\n'+Array.from({length:Math.max(t.length,lines[1].length)},(_,j)=>{
 let a=t[j],b=lines[1][j],title='Page '+(j+1)+' · '
 if(a===undefined||b===undefined){
@@ -637,7 +661,6 @@ return title+'Extracted text changed\n'+Array.from({length:Math.max(left.length,
 }).join('\n\n'),'txt')
 if(!str.trim())throw Error('No readable text found. For a scan, try OCR with a higher resolution.')
 if(i===38)return save('<meta charset=utf-8><pre>'+escapeXML(str)+'</pre>','html')
-if(i===43)return save('Page,Text\r\n'+t.flatMap((x,j)=>x.split('\n').map(s=>(j+1)+',"'+s.replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"')).join('\r\n'),'csv')
 if(i===40){let {Document,Paragraph,Packer}=docx;return save(await Packer.toBlob(new Document({sections:[{children:str.split('\n').map(text=>new Paragraph({text}))}]})),'docx')}
 return save(str,'txt')}
 let src=await load(f),n=src.getPageCount(),all=src.getPageIndices(),ids=pages($('range')?val('range'):'all',n)
@@ -655,7 +678,11 @@ if(i===33){let data=JSON.parse(val('values'));check(data&&typeof data==='object'
 if(i===44){let file=$('extra').files[0];check(file,'Choose an attachment.');await d.attach(await file.arrayBuffer(),file.name)}
 for(let k of new Set(ids)){let p=d.getPage(k),W=p.getWidth(),H=p.getHeight()
 if(i===7)p.setRotation(degrees((p.getRotation().angle+num('angle'))%360))
-if(i===13){let m=num('margin');check(m>=0&&2*m<Math.min(W,H),'Invalid crop.');p.setCropBox(m,m,W-2*m,H-2*m)}
+if(i===13){
+ const margin=num('margin')
+ check(val('margin').trim()&&Number.isFinite(margin)&&margin>=0,'Enter a non-negative margin in points.')
+ cropVisiblePage(p,margin,k+1)
+}
 if(i===12){const size=num('size'),start=num('firstNumber'),label=val('prefix')+String(start+Array.from(new Set(ids)).indexOf(k)),font=await d.embedFont('Helvetica'),tw=font.widthOfTextAtSize(label,size);check(Number.isInteger(start)&&start>=0&&size>0&&tw+36<W&&size+36<H,'Check numbering and font size.');p.drawText(label,{font,x:val('placement').endsWith('right')?W-18-tw:(W-tw)/2,y:val('placement').startsWith('Top')?H-size-18:18,size,color:rgb(...val('color').slice(1).match(/../g).map(x=>parseInt(x,16)/255))})}
 if(is(52,11,6,28,29)&& (i===11||k+1===num('page'))){
 check(!p.getRotation().angle,'Use an unrotated page.')
@@ -869,7 +896,11 @@ function overlay(){
   if(job===6){let img=el('img');img.src=$('pad').toDataURL();s.height='auto';mark.append(img)}
   if(job===28&&$('extra').files[0]){let img=el('img');let u=URL.createObjectURL($('extra').files[0]);img.onload=img.onerror=()=>URL.revokeObjectURL(u);img.src=u;s.height='auto';mark.append(img)}
   if(job===52){s.width='auto';s.height='auto';mark.textContent=val('txt')||'Text';s.fontSize=num('size')*paper.clientWidth/d.base.width+'px';s.color=val('color')}
- }else if(job===13){s.inset=num('margin')*paper.clientWidth/d.base.width+'px';s.boxShadow='0 0 0 9999px #07173766'}
+ }else if(job===13){
+  const margin=num('margin')
+  if(!selectedIds().includes(d.page-1)||!(margin>0&&2*margin<Math.min(d.base.width,d.base.height)))return
+  s.inset=margin*paper.clientWidth/d.base.width+'px';s.boxShadow='0 0 0 9999px #07173766'
+ }
  else if(job===11){mark.textContent=val('txt');s.left='50%';s.top='50%';s.transform='translate(-50%,-50%)';s.opacity=num('opacity')/100;s.color=val('color');s.fontSize=num('size')*paper.clientWidth/d.base.width+'px'}
  else return
  paper.append(mark)

@@ -38,7 +38,7 @@ with sync_playwright() as pw:
         for term, label, slug in cases:
             search.fill(term)
             expect(search).to_be_focused()
-            assert parse_qs(urlsplit(page.url).query).get("search") == [term]
+            page.wait_for_url(lambda url: parse_qs(urlsplit(url).query).get("search") == [term])
             result = page.locator("main a").filter(has=page.get_by_role("heading", name=label, exact=True))
             expect(result).to_have_count(1)
             expect(result).to_have_attribute("href", "/tools/pdf-tools?tool=" + slug)
@@ -50,9 +50,9 @@ with sync_playwright() as pw:
             frame = page.frame_locator("iframe")
             expect(frame.locator("#title")).to_have_text(label, timeout=20000)
             expect(frame.locator("#modal")).to_be_visible()
-            assert page.reload(wait_until="domcontentloaded").ok
+            assert page.reload(wait_until="networkidle").ok
             expect(frame.locator("#title")).to_have_text(label, timeout=20000)
-            page.go_back(wait_until="domcontentloaded")
+            page.go_back(wait_until="networkidle")
             expect(search).to_have_value(term)
 
         search.fill("csv")

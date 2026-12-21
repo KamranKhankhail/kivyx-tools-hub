@@ -1191,7 +1191,7 @@ export const faqSchemasImageFormatConverter = {
       name: "What image formats can I convert?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Our Image Format Converter supports a wide range of popular formats including JPG, PNG, WEBP, GIF, BMP, and more, allowing you to convert between them seamlessly.",
+        text: "Export JPEG, PNG, WebP, or GIF. To make an animated GIF, combine two or more inputs in the order you add them.",
       },
     },
     {
@@ -1199,7 +1199,7 @@ export const faqSchemasImageFormatConverter = {
       name: "Is the Image Format Converter free to use?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Yes, ToolsHub's Image Format Converter is completely free to use, with no hidden costs or limits on conversions.",
+        text: "Yes. It is free to use, with up to ten files per batch.",
       },
     },
     {
@@ -1207,7 +1207,7 @@ export const faqSchemasImageFormatConverter = {
       name: "Is my image data secure during conversion?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "We prioritize your privacy and security. All image processing happens in your browser or on secure servers, and files are automatically deleted after conversion.",
+        text: "Conversion runs in your browser. The tool does not upload the images you choose.",
       },
     },
     {

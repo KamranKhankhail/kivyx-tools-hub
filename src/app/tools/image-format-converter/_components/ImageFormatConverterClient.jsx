@@ -605,26 +605,48 @@ import ArrowRightAltIcon from "@mui/icons-material/ArrowRightAlt";
 import ToolsHubsIcon from "@/icons/ToolsHubsIcon";
 import { Box } from "@mui/material";
 import Link from "next/link";
-// Import GIF library (assuming it's installed and available globally or via a specific import path if using a module build)
-// You might need to adjust this import based on how gif.js is bundled/configured for your project.
-// For CommonJS/module-aware setups, it might be:
-// import GIF from 'gif.js';
-// For direct script inclusion or if using the worker path directly for instantiation:
-// import GIF from '../../../../public/static/gif.js'; // Example if you copy the main script too
-const SUPPORTED_FORMATS = ["JPEG", "PNG", "WebP", "GIF", "BMP", "TIFF"];
-const QUALITY_PRESETS = [
-  { label: "High", value: 0.95 },
-  { label: "Medium", value: 0.8 },
-  { label: "Low", value: 0.6 },
-];
+const OUTPUT_TYPES = {
+  PNG: "image/png",
+  JPEG: "image/jpeg",
+  WebP: "image/webp",
+  GIF: "image/gif",
+};
+
+function loadImage({ preview, name }) {
+  return new Promise((resolve, reject) => {
+    const img = document.createElement("img");
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Could not open "${name}" as an image.`));
+    img.src = preview;
+  });
+}
+
+function makeCanvas(width, height) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Image processing is unavailable in this browser.");
+  return { canvas, ctx };
+}
+
+function requireOutputType(blob, format) {
+  if (!blob?.size) throw new Error(`The ${format} encoder did not produce a file.`);
+  if (blob.type !== OUTPUT_TYPES[format]) {
+    throw new Error(`This browser cannot export ${format}. Choose PNG instead.`);
+  }
+  return blob;
+}
 
 export default function ImageFormatConverter() {
   const [images, setImages] = useState([]);
-  const [outputFormat, setOutputFormat] = useState("BMP"); // Changed default to BMP based on image
-  const [qualityPreset, setQualityPreset] = useState(0.8);
+  const [outputFormat, setOutputFormat] = useState("PNG");
   const [converting, setConverting] = useState(false);
   const [error, setError] = useState(null);
   const [downloadUrls, setDownloadUrls] = useState({});
+  useEffect(() => () => {
+    for (const { url } of Object.values(downloadUrls)) URL.revokeObjectURL(url);
+  }, [downloadUrls]);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef(null);
   const addMoreFileInputRef = useRef(null); // New ref for "Add More" button
@@ -634,8 +656,6 @@ export default function ImageFormatConverter() {
   const [mergeIntoOneGif, setMergeIntoOneGif] = useState(false);
   const [gifFrameDelay, setGifFrameDelay] = useState(100); // Default 100ms delay per frame
 
-  // Removed useMemo and useEffect related to availableOutputFormats to keep all formats available.
-
   const handleDrag = useCallback((e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -644,6 +664,7 @@ export default function ImageFormatConverter() {
 
   const processFiles = useCallback(
     async (files) => {
+      if (converting) return;
       const validFiles = Array.from(files).filter((file) => {
         const isImage = file.type.startsWith("image/");
         if (!isImage) {
@@ -701,7 +722,7 @@ export default function ImageFormatConverter() {
       setDownloadUrls({});
       setShowDownloadNotification(false);
     },
-    [images.length]
+    [images.length, converting]
   );
 
   const handleDrop = useCallback(
@@ -722,166 +743,107 @@ export default function ImageFormatConverter() {
   );
 
   const removeImage = (id) => {
+    const removed = images.find((image) => image.id === id);
+    if (removed) URL.revokeObjectURL(removed.preview);
     setImages((prev) => prev.filter((img) => img.id !== id));
-    setDownloadUrls((prev) => {
-      const newUrls = { ...prev };
-      delete newUrls[id];
-      return newUrls;
-    });
+    setDownloadUrls({});
+    setError(null);
   };
 
-  const convertImage = async (imageData, targetFormat) => {
-    return new Promise((resolve, reject) => {
-      const img = document.createElement("img");
-      img.onload = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          canvas.width = img.width;
-          canvas.height = img.height;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0);
-
-          // Convert to target format
-          const mimeType = `image/${targetFormat.toLowerCase()}`;
-          canvas.toBlob(
-            (blob) => {
-              if (blob) {
-                resolve(blob);
-              } else {
-                reject(new Error(`Failed to convert to ${targetFormat}`));
-              }
-            },
-            mimeType,
-            targetFormat === "PNG" ? undefined : qualityPreset
-          );
-        } catch (err) {
-          reject(err);
-        }
-      };
-      img.onerror = () => reject(new Error("Failed to load image"));
-      img.src = URL.createObjectURL(imageData.file);
+  const convertStill = async (imageData, format) => {
+    const img = await loadImage(imageData);
+    const { canvas, ctx } = makeCanvas(img.naturalWidth, img.naturalHeight);
+    if (format === "JPEG") {
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.drawImage(img, 0, 0);
+    const blob = await new Promise((resolve) => {
+      canvas.toBlob(resolve, OUTPUT_TYPES[format], format === "PNG" ? undefined : 0.8);
     });
+    return requireOutputType(blob, format);
   };
 
-  const mergeGif = async (imagesToMerge, frameDelay) => {
-    // Dynamically import gif.js if it's a client-side only library
+  const encodeGif = async (imagesToEncode, frameDelay) => {
     const GIF = (await import("gif.js")).default;
-    return new Promise((resolve, reject) => {
-      console.log("Starting GIF merging process..."); // Added log
-      const gif = new GIF({
-        workers: 2, // Use 2 web workers for better performance
-        quality: 10, // GIF quality (lower is better, 1 is best)
-        workerScript: "/static/gif.worker.js", // Path to gif.worker.js in your public folder
-      });
-
-      let loadedImages = 0;
-      const totalImages = imagesToMerge.length;
-      const tempImages = [];
-
-      imagesToMerge.forEach((imageData) => {
-        const img = document.createElement("img");
-        img.src = URL.createObjectURL(imageData.file);
-        img.onload = () => {
-          console.log(`Image loaded: ${imageData.name}`); // Added log
-          tempImages.push({ img, id: imageData.id });
-          loadedImages++;
-          if (loadedImages === totalImages) {
-            console.log("All images loaded. Proceeding to render GIF."); // Added log
-            // All images loaded, sort by original order if necessary
-            tempImages.sort(
-              (a, b) =>
-                imagesToMerge.findIndex((img) => img.id === a.id) -
-                imagesToMerge.findIndex((img) => img.id === b.id)
-            );
-
-            // Determine max dimensions to ensure all frames fit
-            let maxWidth = 0;
-            let maxHeight = 0;
-            tempImages.forEach(({ img }) => {
-              if (img.width > maxWidth) maxWidth = img.width;
-              if (img.height > maxHeight) maxHeight = img.height;
-            });
-
-            const canvas = document.createElement("canvas");
-            canvas.width = maxWidth;
-            canvas.height = maxHeight;
-            const ctx = canvas.getContext("2d");
-
-            tempImages.forEach(({ img }) => {
-              // Clear canvas for each frame
-              ctx.clearRect(0, 0, canvas.width, canvas.height);
-              // Draw image centered
-              const x = (maxWidth - img.width) / 2;
-              const y = (maxHeight - img.height) / 2;
-              ctx.drawImage(img, x, y, img.width, img.height);
-              gif.addFrame(canvas, { delay: frameDelay, copy: true });
-            });
-
-            gif.on("finished", (blob) => {
-              console.log("GIF finished rendering!"); // Added log
-              resolve(blob);
-            });
-
-            gif.on("error", (error) => {
-              console.error("GIF rendering error:", error); // Added log
-              reject(error);
-            });
-
-            gif.render();
-            console.log("gif.render() called."); // Added log
-          }
-        };
-        img.onerror = () => {
-          console.error(
-            `Failed to load image for GIF merging: ${imageData.name}`
-          ); // Added log
-          reject(
-            new Error(`Failed to load image for GIF merging: ${imageData.name}`)
-          );
-        };
-      });
+    // Promise.all preserves the user's input order even if decoders finish out of order.
+    const frames = await Promise.all(imagesToEncode.map(loadImage));
+    const width = Math.max(...frames.map((frame) => frame.naturalWidth));
+    const height = Math.max(...frames.map((frame) => frame.naturalHeight));
+    const { ctx } = makeCanvas(width, height);
+    const gif = new GIF({
+      workers: 2,
+      quality: width * height < 65536 ? 1 : 10,
+      repeat: frames.length === 1 ? -1 : 0,
+      workerScript: "/static/gif.worker.js",
+      width,
+      height,
     });
+    for (const frame of frames) {
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(frame, Math.floor((width - frame.naturalWidth) / 2),
+        Math.floor((height - frame.naturalHeight) / 2));
+      gif.addFrame(ctx, { delay: frameDelay, copy: true });
+    }
+    const blob = await new Promise((resolve, reject) => {
+      const cleanUp = () => {
+        clearTimeout(timer);
+        // gif.js retains workers in these pools; this job does not reuse its encoder.
+        for (const worker of [...gif.activeWorkers, ...gif.freeWorkers]) worker.terminate();
+      };
+      const fail = (error) => {
+        cleanUp();
+        reject(error);
+      };
+      const timer = setTimeout(() => fail(new Error("GIF encoding took too long. Try smaller images.")), 90_000);
+      gif.on("finished", (output) => {
+        cleanUp();
+        resolve(output);
+      });
+      try {
+        gif.render();
+        for (const worker of [...gif.activeWorkers, ...gif.freeWorkers]) {
+          worker.addEventListener("error", (event) => {
+            event.preventDefault();
+            fail(new Error("GIF encoding could not start. Try again or choose PNG."));
+          }, { once: true });
+        }
+      } catch (err) {
+        fail(err);
+      }
+    });
+    return requireOutputType(blob, "GIF");
   };
 
   const handleConvert = async () => {
-    if (images.length === 0) {
-      setError("Please add at least one image");
-      return;
-    }
-
+    if (!images.length || converting) return;
     setConverting(true);
     setError(null);
-    setDownloadUrls({}); // Always reset downloadUrls before new conversion
+    setDownloadUrls({});
 
     try {
+      const converted = [];
       if (outputFormat === "GIF" && mergeIntoOneGif && images.length > 1) {
-        // Handle GIF merging
-        const mergedBlob = await mergeGif(images, gifFrameDelay);
-        const url = URL.createObjectURL(mergedBlob);
-        setDownloadUrls({
-          mergedGif: {
-            url,
-            filename: `merged_animation.${outputFormat.toLowerCase()}`,
-            size: mergedBlob.size,
-          },
+        converted.push({
+          id: "mergedGif",
+          filename: "merged_animation.gif",
+          blob: await encodeGif(images, Math.max(50, Number(gifFrameDelay) || 100)),
         });
       } else {
-        // Handle individual image conversions
-        const newDownloadUrls = {};
-
         for (const image of images) {
-          const blob = await convertImage(image, outputFormat);
-          const url = URL.createObjectURL(blob);
-          newDownloadUrls[image.id] = {
-            url,
-            filename: `${
-              image.name.split(".")[0]
-            }.${outputFormat.toLowerCase()}`,
-            size: blob.size,
-          };
+          const blob = outputFormat === "GIF"
+            ? await encodeGif([image], 100)
+            : await convertStill(image, outputFormat);
+          const basename = image.name.lastIndexOf(".") > 0 ? image.name.slice(0, image.name.lastIndexOf(".")) : image.name;
+          converted.push({ id: image.id, filename: `${basename}.${outputFormat.toLowerCase()}`, blob });
         }
-        setDownloadUrls(newDownloadUrls);
       }
+      // Publish only when the whole batch succeeded without any encoder fallbacks.
+      setDownloadUrls(Object.fromEntries(converted.map(({ id, filename, blob }) => [
+        id, { url: URL.createObjectURL(blob), filename, size: blob.size },
+      ])));
+      setShowDownloadNotification(true);
     } catch (err) {
       setError(`Conversion failed: ${err.message}`);
     } finally {
@@ -946,30 +908,28 @@ export default function ImageFormatConverter() {
                 {/* Output Format */}
                 <div className="flex items-center gap-3">
                   <label
+                    htmlFor="image-output-format"
                     className="text-[20px] font-medium"
                     style={{ color: theme.palette.primary.main }}
                   >
                     Output Format
                   </label>
                   <select
+                    id="image-output-format"
+                    disabled={converting}
                     value={outputFormat}
                     onChange={(e) => {
                       setOutputFormat(e.target.value);
+                      setError(null);
                       setDownloadUrls({}); // Reset converted images when format changes
                       setShowDownloadNotification(false); // Hide notification as conversions are reset
                     }}
                     className="px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-400"
                     style={{ borderColor: theme.palette.primary.main }}
                   >
-                    {SUPPORTED_FORMATS.map(
-                      (
-                        format // Using SUPPORTED_FORMATS directly
-                      ) => (
-                        <option key={format} value={format}>
-                          {format}
-                        </option>
-                      )
-                    )}
+                    {Object.keys(OUTPUT_TYPES).map((format) => (
+                      <option key={format} value={format}>{format}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -980,6 +940,7 @@ export default function ImageFormatConverter() {
                       <input
                         type="checkbox"
                         id="mergeGif"
+                        disabled={converting}
                         checked={mergeIntoOneGif}
                         onChange={(e) => {
                           setMergeIntoOneGif(e.target.checked);
@@ -1009,13 +970,12 @@ export default function ImageFormatConverter() {
                         <input
                           type="number"
                           id="gifDelay"
+                          disabled={converting}
                           value={gifFrameDelay}
-                          onChange={
-                            (e) =>
-                              setGifFrameDelay(
-                                Math.max(50, parseInt(e.target.value))
-                              ) // Min delay 50ms
-                          }
+                          onChange={(e) => {
+                            setGifFrameDelay(e.target.value);
+                            setDownloadUrls({});
+                          }}
                           min="50"
                           step="50"
                           className="px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-400 w-24"
@@ -1025,26 +985,6 @@ export default function ImageFormatConverter() {
                     )}
                   </>
                 )}
-
-                {/* Quality Preset */}
-                {/* <div className="flex items-center gap-3">
-                  <label className="text-[20px] font-medium text-gray-700">
-                    Quality
-                  </label>
-                  <select
-                    value={qualityPreset}
-                    onChange={(e) =>
-                      setQualityPreset(parseFloat(e.target.value))
-                    }
-                    className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-400"
-                  >
-                    {QUALITY_PRESETS.map((preset) => (
-                      <option key={preset.value} value={preset.value}>
-                        {preset.label} ({Math.round(preset.value * 100)}%)
-                      </option>
-                    ))}
-                  </select>
-                </div> */}
 
                 {/* Convert Button */}
                 <button
@@ -1115,10 +1055,15 @@ export default function ImageFormatConverter() {
       </div>
 
       <div className="max-w-7xl mx-auto p-4">
+        <p className="mb-4 text-sm" style={{ color: theme.palette.primary.main }}>
+          Each input contributes one still frame. To animate several images, choose GIF and merge them.
+          PNG and WebP preserve transparency; JPEG and GIF use a white background.
+          BMP and TIFF export are not supported.
+        </p>
         {/* Download All Notification */}
         {hasConvertedImages && showDownloadNotification && (
           <div
-            className="mt-6 mb-8 p-4 rounded-xl flex items-center justify-between shadow-sm border relative"
+            className="mt-6 mb-8 p-4 rounded-xl flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between shadow-sm border relative"
             style={{
               background: theme.palette.secondary.greenSuccess,
               borderColor: theme.palette.primary.main,
@@ -1181,6 +1126,7 @@ export default function ImageFormatConverter() {
               </button>
               <button
                 onClick={() => setShowDownloadNotification(false)}
+                aria-label="Dismiss download notice"
                 className="p-1.5 rounded-full transition-colors cursor-pointer"
                 style={{
                   backgroundColor: theme.palette.ui.delete,
@@ -1339,6 +1285,7 @@ export default function ImageFormatConverter() {
                   >
                     {/* Remove Button */}
                     <button
+                      disabled={converting}
                       onClick={() => removeImage(image.id)}
                       className="absolute top-[-14px] right-[-14px] rounded-full p-1.5 shadow-md transition-colors z-10 cursor-pointer"
                       style={{
@@ -1436,6 +1383,7 @@ export default function ImageFormatConverter() {
                       {shouldShowDownloadButtonForCard ? (
                         <div className="space-y-2">
                           <button
+                            aria-label={`Download ${downloadFilenameForThisCard}`}
                             onClick={() =>
                               downloadImage(
                                 image.id,
@@ -1546,6 +1494,7 @@ export default function ImageFormatConverter() {
                     </p>
                   </div>
                   <input
+                    disabled={converting}
                     ref={addMoreFileInputRef} // Assigned new ref
                     type="file"
                     multiple
@@ -1561,7 +1510,7 @@ export default function ImageFormatConverter() {
 
         {/* Error Message */}
         {error && (
-          <div className="mt-4 bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg">
+          <div role="alert" className="mt-4 bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg">
             {error}
           </div>
         )}

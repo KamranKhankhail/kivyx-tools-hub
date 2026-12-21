@@ -773,7 +773,7 @@ export default function ImageFormatConverter() {
     const { ctx } = makeCanvas(width, height);
     const gif = new GIF({
       workers: 2,
-      quality: 10,
+      quality: width * height < 65536 ? 1 : 10,
       repeat: frames.length === 1 ? -1 : 0,
       workerScript: "/static/gif.worker.js",
       width,

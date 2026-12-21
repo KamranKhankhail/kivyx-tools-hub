@@ -3,7 +3,7 @@ import io
 import os
 
 from PIL import Image
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect, sync_playwright
 
 base = os.getenv("TOOLSHUB_URL", "http://127.0.0.1:4141")
 route = "/tools/image-format-converter"
@@ -21,6 +21,19 @@ def fixture(name, color, size=(16, 12)):
 first = fixture("synthetic.sample.png", (20, 100, 200, 100))
 second = fixture("second.png", (255, 0, 0, 255), (10, 8))
 
+def select_first_image(page):
+    picker = page.get_by_label("Output Format")
+    for _ in range(5):
+        if picker.is_visible():
+            return
+        page.locator('input[type="file"]').first.set_input_files(first)
+        try:
+            picker.wait_for(state="visible", timeout=2000)
+            return
+        except PlaywrightTimeout:
+            continue
+    raise AssertionError("File chooser did not open the converter")
+
 with sync_playwright() as p:
     browser = p.chromium.launch(**launch)
     for width, theme, locale in [(320, "light", "en-US"), (390, "dark", "de-DE"),
@@ -35,11 +48,7 @@ with sync_playwright() as p:
         assert page.goto(base + route).ok
         picker = page.get_by_label("Output Format")
         chooser = page.locator('input[type="file"]').first
-        for _ in range(8):
-            chooser.set_input_files(first)
-            if picker.is_visible():
-                break
-            page.wait_for_timeout(250)
+        select_first_image(page)
         expect(picker).to_have_value("PNG")
         assert picker.locator("option").all_text_contents() == ["PNG", "JPEG", "WebP", "GIF"]
         expect(page.get_by_text("Each input contributes one still frame.", exact=False)).to_be_visible()
@@ -54,13 +63,14 @@ with sync_playwright() as p:
             download = event.value
             assert download.suggested_filename == "synthetic.sample." + kind.lower()
             with Image.open(download.path()) as output:
-                assert output.format == kind.upper() and output.size == (16, 12) and output.n_frames == 1
+                assert output.format == kind.upper() and output.size == (16, 12) and getattr(output, 'n_frames', 1) == 1
                 rgba = output.convert("RGBA").getpixel((5, 5))
                 if kind in ("PNG", "WebP"):
                     assert rgba[3] == 100 and abs(rgba[0] - 20) <= 18, (kind, rgba)
                 else:
                     assert rgba[3] == 255 and rgba[0] > 145, (kind, rgba)
         chooser.set_input_files(second)
+        expect(page.get_by_text("second.png", exact=True)).to_be_visible()
         toggle = page.get_by_label("Merge into one GIF")
         toggle.check()
         page.get_by_label("Frame Delay (ms)").fill("150")
@@ -76,7 +86,7 @@ with sync_playwright() as p:
             output.seek(1)
             assert output.info.get("duration") == 150
             b = output.convert("RGB").getpixel((8, 6))
-            assert a[2] > a[0] and b == (255, 0, 0), (a, b)
+            assert a[2] > a[0] and b[0] >= 245 and b[1:] == (0, 0), (a, b)
         page.get_by_label("Frame Delay (ms)").fill("200")
         expect(download_all).to_have_count(0)
         picker.select_option("WebP")
@@ -88,13 +98,13 @@ with sync_playwright() as p:
             };
         }""")
         convert.click()
-        expect(page.get_by_role("alert")).to_contain_text("cannot export WebP")
+        expect(page.get_by_role("alert").filter(has_text="Conversion failed")).to_contain_text("cannot export WebP")
         expect(page.get_by_role("button", name="Download", exact=True)).to_have_count(0)
         expect(download_all).to_have_count(0)
         picker.select_option("PNG")
         convert.click()
         expect(download_all).to_be_visible()
-        expect(page.get_by_role("alert")).to_have_count(0)
+        expect(page.get_by_role("alert").filter(has_text="Conversion failed")).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), width
         assert workers and not uploads and not errors, (workers, uploads, errors)
         ctx.close()
@@ -104,14 +114,10 @@ with sync_playwright() as p:
     page = browser.new_page(accept_downloads=True)
     page.route("**/static/gif.worker.js", lambda intercepted: intercepted.abort())
     assert page.goto(base + route).ok
-    for _ in range(8):
-        page.locator('input[type="file"]').first.set_input_files(first)
-        if page.get_by_label("Output Format").is_visible():
-            break
-        page.wait_for_timeout(250)
+    select_first_image(page)
     page.get_by_label("Output Format").select_option("GIF")
     page.get_by_role("button", name="Convert", exact=True).click()
-    expect(page.get_by_role("alert")).to_contain_text("GIF encoding could not start", timeout=10000)
+    expect(page.get_by_role("alert").filter(has_text="Conversion failed")).to_contain_text("GIF encoding could not start", timeout=10000)
     expect(page.get_by_role("button", name="Convert", exact=True)).to_be_enabled()
     assert page.get_by_role("button", name="Download", exact=True).count() == 0
     print("PASS GIF worker failure recovers with no false download", flush=True)

@@ -69,3 +69,17 @@ html[data-toolshub-theme="dark"] body:has(main.th-experience) [data-toolshub-nav
  .th-legacy-pdf-page-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))!important;gap:16px!important}
  .th-legacy-pdf-page-grid>div{max-width:100%}
 }
+
+/* The iframe itself cannot display a recovery control when startup is unavailable. */
+.th-pdf-startup {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:.5rem 1rem;padding:.75rem 1rem;background:var(--th-surface);
+  color:var(--th-text);border-block-end:1px solid var(--th-line);
+  overflow-wrap:anywhere;
+}
+.th-pdf-startup p { margin:0;flex:1 1 15rem;min-inline-size:0 }
+.th-pdf-startup a {
+  display:inline-flex;align-items:center;min-block-size:44px;
+  color:var(--th-primary);text-decoration:underline;text-underline-offset:.16em;
+}
+.th-pdf-startup a:focus-visible { outline:3px solid var(--th-focus);outline-offset:2px }

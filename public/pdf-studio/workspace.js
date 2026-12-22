@@ -952,3 +952,7 @@ function enhance(){
 enhance()
 
 
+
+// Signal interactive startup only after the directory and deep link are initialized.
+document.documentElement.dataset.pdfWorkspaceReady='true'
+if(window.parent!==window)parent.postMessage({pdfWorkspaceReady:true},location.origin)

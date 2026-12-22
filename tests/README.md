@@ -15,3 +15,7 @@ Run `TOOLSHUB_URL=http://127.0.0.1:3000 python tests/toolshub_experience.py` wit
 
 
 Run `node tests/pdf-security.mjs` to test encrypted PDFs with PDF.js. For signing checks, pass paths to a disposable self-signed RSA test certificate and matching unencrypted PKCS#8 PEM key, in that order. Never commit keys. Verify a downloaded synthetic signature separately with an independent CMS reader. Confirm a one-byte mutation fails verification. For Unlock PDF, test a wrong password, then check that a correct password produces an unencrypted image-only PDF with the same page count.
+
+## Automated browser checks
+
+`bash tests/run-browser-checks.sh` starts the already built app on loopback port 4141 and stops it even when a check fails. It tests directory search and PDF-tool links, keyboard activation, reload and Back navigation, and Urdu layout at 320, 390 and 1440 px in Chromium and WebKit. Chromium also tests exact storage conversion, clipboard behavior and synthetic image downloads verified with Pillow. The checks are not a deployment gate or a substitute for native Safari, manual PDF checks or a live production smoke test. QR and ASE independent decoder checks remain separate.

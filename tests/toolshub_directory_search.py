@@ -25,6 +25,8 @@ with sync_playwright() as pw:
     if engine == "chromium":
         launch.update(executable_path=os.getenv("CHROMIUM_BINARY"),
                       args=["--no-sandbox", "--disable-dev-shm-usage"])
+    elif engine == "webkit" and (binary := os.getenv("WEBKIT_BINARY")):
+        launch["executable_path"] = binary
     browser = getattr(pw, engine).launch(**launch)
     for width in widths:
         ctx = browser.new_context(viewport={"width": width, "height": 820},

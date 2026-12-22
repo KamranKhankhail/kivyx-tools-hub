@@ -1,36 +1,32 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ToolsHub
 
-## Getting Started
+[ToolsHub](https://toolshub.kivyx.com) brings PDF, image and everyday utilities into one searchable directory.
 
-First, run the development server:
+## Run locally
 
-```bash
+Use Node 22 and npm:
+
+```sh
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open <http://localhost:3000/tools>. The dev and production build scripts prepare the browser assets for the PDF workspace.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Browser regression checks
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The non-deploying **Browser checks** workflow runs on pull requests and pushes to main. It builds from the lockfile, serves the production build on loopback and runs synthetic tests. It does not use production credentials or test customer files.
 
-## Learn More
+From a clean checkout on Node 22 and Python 3.12:
 
-To learn more about Next.js, take a look at the following resources:
+```sh
+npm ci
+npm run build
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r tests/browser-requirements.txt
+python -m playwright install --with-deps chromium webkit
+bash tests/run-browser-checks.sh
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See [release checks](tests/README.md) for coverage, manual checks and production verification.

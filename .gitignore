@@ -46,6 +46,7 @@ next-env.d.ts
 /public/pdf-studio/*.mjs
 !/public/pdf-studio/catalog.mjs
 !/public/pdf-studio/ocr-run.mjs
+!/public/pdf-studio/pdf-metadata.mjs
 /public/pdf-studio/*.LICENSE.txt
 /public/pdf-studio/languages/
 

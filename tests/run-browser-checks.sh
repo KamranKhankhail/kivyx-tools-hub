@@ -39,6 +39,8 @@ for (( attempt=0; attempt<60; attempt++ )); do
     TOOLSHUB_BROWSER_ENGINE=chromium "$python_bin" tests/toolshub_page_loader.py
     TOOLSHUB_BROWSER_ENGINE=webkit "$python_bin" tests/toolshub_page_loader.py
     "$python_bin" tests/toolshub_pdf_startup.py
+    TOOLSHUB_BROWSER_ENGINE=chromium "$python_bin" tests/toolshub_editor_batch.py
+    TOOLSHUB_BROWSER_ENGINE=webkit "$python_bin" tests/toolshub_editor_batch.py
     TOOLSHUB_BROWSER_ENGINE=chromium "$python_bin" tests/toolshub_ocr_cancel.py
     TOOLSHUB_BROWSER_ENGINE=webkit "$python_bin" tests/toolshub_ocr_cancel.py
     "$python_bin" tests/toolshub_storage.py

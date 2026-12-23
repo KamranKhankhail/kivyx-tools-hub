@@ -1,5 +1,6 @@
 import { pdfToolCatalog as catalog, pdfToolSlug } from './catalog.mjs'
 import { recognizePdf } from './ocr-run.mjs'
+import { descriptiveMetadata, describeMetadata, recordRevision } from './pdf-metadata.mjs'
 
 
 const bytes=(...parts)=>{const a=parts.map(p=>typeof p==='string'?new TextEncoder().encode(p):typeof p==='number'?Uint8Array.of(p):new Uint8Array(p)),out=new Uint8Array(a.reduce((s,p)=>s+p.length,0));let pos=0;for(const p of a){out.set(p,pos);pos+=p.length}return out}
@@ -64,9 +65,23 @@ function sourceRuns(doc,page){
  }
  return runs
 }
+// Some WebKit builds implement ReadableStream.getReader but not its async
+// iterator. Read the same PDF.js text chunks without modifying global APIs.
+async function pageTextContent(page){
+ if(typeof ReadableStream.prototype[Symbol.asyncIterator]==='function')return page.getTextContent()
+ const reader=page.streamTextContent().getReader(),content={items:[],styles:Object.create(null),lang:null}
+ let complete=false
+ try{
+  for(;;){const {done,value}=await reader.read();if(done){complete=true;break}
+   content.lang??=value.lang;Object.assign(content.styles,value.styles)
+   for(const item of value.items)content.items.push(item)
+  }
+  return content
+ }finally{if(!complete)await reader.cancel().catch(()=>{});reader.releaseLock()}
+}
 async function editableLines(doc,pdfPage,lib){
  const page=doc.getPage(pdfPage.pageNumber-1),runs=sourceRuns(doc,page)
- const text=await pdfPage.getTextContent(),ops=await pdfPage.getOperatorList({annotationMode:0}),O=lib.OPS
+ const text=await pageTextContent(pdfPage),ops=await pdfPage.getOperatorList({annotationMode:0}),O=lib.OPS
  let fonts=new Map(),font,stack=[],idx=0,inside=0
  for(let k=0;k<ops.fnArray.length;k++){
   let code=ops.fnArray[k],args=ops.argsArray[k]
@@ -176,13 +191,67 @@ function disposeEditor(){
  $('go').disabled=false;$('go').textContent='Process'
  $('files').hidden=false;$('drop').hidden=false
 }
-function confirmClose(){return !editor||(!editor.changes.size&&!editor.active)||confirm('Close this PDF? Unsaved edits will be lost.')}
-const editorUI='<section id="workbench" hidden><div id="bar"><button id="previous">Previous</button><label>Page <input type="number" min="1" id="current"></label><span id="total"></span><button id="next">Next</button><select aria-label="Zoom" id="zoom"><option value="0">Fit width</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select><button id="undo">Undo</button><button id="redo">Redo</button><button id="finish" class="primary">Save PDF</button></div><div id="mode"><span id="help" role="status"></span><div id="format" hidden><select id="typeface" aria-label="Replacement font"><option value="Auto">Match font</option><option>Helvetica</option><option>Helvetica-Bold</option><option>Helvetica-Oblique</option><option>Helvetica-BoldOblique</option><option>Times-Roman</option><option>Times-Bold</option><option>Times-Italic</option><option>Times-BoldItalic</option><option>Courier</option><option>Courier-Bold</option><option>Courier-Oblique</option></select><label><input type="number" min="1" max="1000" step="0.1" id="points" aria-label="Font size in points"> pt</label><label><input id="fit" type="checkbox" checked>Fit width</label><button id="eraseText">Delete</button><button id="cancelEdit">Cancel</button><button id="apply" class="primary">Apply</button></div></div><div id="pasteboard"><div id="paper"></div></div><div id="info"><span id="summary"></span><span id="docName"></span></div></section>'
+function confirmClose(){return !editor||(!editor.changes.size&&!editor.active&&!metadataDirty(editor))||confirm('Close this PDF? Unsaved edits will be lost.')}
+const editorUI=`<section id="workbench" hidden>
+<div id="bar"><button id="previous">Previous</button><label>Page <input type="number" min="1" id="current"></label><span id="total"></span><button id="next">Next</button><select aria-label="Zoom" id="zoom"><option value="0">Fit width</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select><button id="undo">Undo</button><button id="redo">Redo</button><button id="metaToggle" aria-expanded="false" aria-controls="editorMetadata">Metadata</button><button id="originalCopy">Download original</button><button id="finish" class="primary">Save edited PDF</button></div>
+<div id="mode"><span id="help" role="status"></span><div id="format" hidden><select id="typeface" aria-label="Replacement font"><option value="Auto">Auto (source or fallback)</option><option>Helvetica</option><option>Helvetica-Bold</option><option>Helvetica-Oblique</option><option>Helvetica-BoldOblique</option><option>Times-Roman</option><option>Times-Bold</option><option>Times-Italic</option><option>Times-BoldItalic</option><option>Courier</option><option>Courier-Bold</option><option>Courier-Oblique</option></select><label><input type="number" min="1" max="1000" step="0.1" id="points" aria-label="Font size in points"> pt</label><label><input id="fit" type="checkbox" checked>Fit width</label><button id="eraseText">Delete</button><button id="cancelEdit">Cancel edit</button><button id="apply">Done</button><span id="fontStatus" role="status"></span></div></div>
+<section id="editorMetadata" hidden aria-label="Document metadata"><h3>Document metadata</h3><p>The original creation record is retained. Edited exports record ToolsHub as producer and the actual modification date. Download original returns the unchanged input file.</p><label id="metaKeepLabel"><input type="checkbox" id="metaKeep" checked> Include descriptive metadata in the edited copy</label><div id="metaFields"><label>Title<input id="editMetaTitle" maxlength="1000"></label><label>Author<input id="editMetaAuthor" maxlength="1000"></label><label>Subject<input id="editMetaSubject" maxlength="1000"></label><label>Keywords<input id="editMetaKeywords" maxlength="1000"></label></div><p>Unchecking clears these four fields from the editable Info/XMP properties only. This is not secure metadata removal or redaction.</p><details><summary>Inspect all readable source metadata</summary><pre id="metaInspect">Reading metadata…</pre></details><button id="metaClose">Return to page</button></section>
+<div id="pasteboard"><div id="paper"></div></div><div id="info"><span id="summary"></span><span id="docName"></span><a id="editorDownload" class="download" hidden>Download edited copy</a></div></section>`
+const metaKeys=['title','author','subject','keywords']
+const metaId=key=>'editMeta'+key[0].toUpperCase()+key.slice(1)
+function editorMetadata(e){
+ const keep=$('metaKeep')?.checked
+ return Object.fromEntries(metaKeys.map(k=>[k,keep?$(metaId(k)).value:'']))
+}
+function metadataDirty(e){
+ if(!e?.sourceMeta||!$('metaKeep'))return false
+ const current=editorMetadata(e)
+ return metaKeys.some(k=>current[k]!==e.sourceMeta[k])
+}
+function openMetadata(e,show){
+ if(editor!==e)return
+ $('editorMetadata').hidden=!show
+ $('metaToggle').setAttribute('aria-expanded',String(show))
+ $('pasteboard').hidden=show
+ syncBar(e)
+ if(!show)$('metaToggle').focus()
+ else $('metaKeep').focus()
+}
+function downloadOriginal(e){
+ const link=document.createElement('a'),url=URL.createObjectURL(e.file)
+ link.href=url;link.download=e.file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+ e.message='Original file downloaded unchanged. Your edits are still in this session.';syncBar(e)
+}
+async function withDraft(e,action){
+ if(editor!==e||e.busy)return false
+ if(e.active&&!await applyLine(e))return false
+ if(editor!==e)return false
+ await action()
+ return true
+}
+async function finishEditor(e){
+ await withDraft(e,async()=>{
+  if(!e.changes.size&&!metadataDirty(e))return
+  e.busy=true;e.message='Saving edited copy…';syncBar(e)
+  try{
+   const doc=await PDFLib.PDFDocument.load((e.output||e.original).slice(),{updateMetadata:false})
+   unsignedOnly(doc)
+   const metadata=editorMetadata(e),changedKeys=$('metaKeep').checked?metaKeys.filter(k=>metadata[k]!==e.sourceMeta[k]):metaKeys
+   const warning=recordRevision(doc,metadata,e.changes.size?'Text edited':'Descriptive metadata edited',PDFLib,changedKeys)
+   const output=await doc.save({updateFieldAppearances:false})
+   if(editor!==e)return
+   clear();save(output,'pdf');const generated=$('out').querySelector('a'),link=$('editorDownload');link.href=generated.href;link.download=generated.download;link.hidden=false;link.click()
+   e.message='Edited PDF download requested. Review the copy before sharing.'+(warning?' '+warning:'')
+  }catch(err){e.message=err.message||String(err)}
+  finally{e.busy=false;syncBar(e)}
+ })
+}
+
 async function startEditor(file){
  disposeEditor()
  $('go').disabled=true;$('go').textContent='Save PDF'
  if(!file){$('workbench').hidden=true;return}
- const e=editor={page:1,changes:new Map(),past:[],future:[],cache:new Map(),busy:true}
+ const e=editor={file,page:1,changes:new Map(),past:[],future:[],cache:new Map(),targets:new Map(),busy:true}
  $('status').textContent='Opening PDF…'
  try{
   e.original=await file.arrayBuffer()
@@ -192,30 +261,46 @@ async function startEditor(file){
   e.pdf=await readPDF(file)
   if(editor!==e){await e.pdf.destroy();return}
   e.preview=e.pdf
+  const sourceProperties=await e.pdf.getMetadata().catch(()=>({}))
+  if(editor!==e)return
+  e.sourceMeta=descriptiveMetadata(e.doc,sourceProperties.metadata)
+  for(const k of metaKeys)$(metaId(k)).value=e.sourceMeta[k]
+  $('metaKeep').checked=true; $('editorMetadata').hidden=true;$('pasteboard').hidden=false
+  const syncMeta=()=>{clear();for(const k of metaKeys)$(metaId(k)).disabled=!$('metaKeep').checked;syncBar(e)}
+  $('metaKeep').onchange=syncMeta;for(const k of metaKeys)$(metaId(k)).oninput=syncMeta
+  $('metaToggle').onclick=()=>withDraft(e,()=>openMetadata(e,$('editorMetadata').hidden))
+  $('metaClose').onclick=()=>openMetadata(e,false)
+  $('originalCopy').onclick=()=>downloadOriginal(e)
+  describeMetadata(e.pdf,e.doc,file).then(text=>{if(editor===e)$('metaInspect').textContent=text},()=>{if(editor===e)$('metaInspect').textContent='Some source metadata could not be read.'})
   $('modal').classList.add('editing');$('workbench').hidden=false;$('files').hidden=true;$('drop').hidden=true
   $('docName').textContent=file.name
   $('current').max=e.pdf.numPages;$('total').textContent='of '+e.pdf.numPages
-  $('previous').onclick=()=>paint(e,e.page-1);$('next').onclick=()=>paint(e,e.page+1)
-  $('current').onchange=()=>paint(e,Math.min(e.pdf.numPages,Math.max(1,Math.floor(num('current')))))
-  $('zoom').onchange=()=>paint(e,e.page)
-  $('cancelEdit').onclick=()=>cancelLine(e)
-  $('eraseText').onclick=()=>{if(e.active){e.active.input.value='';applyLine(e)}}
-  $('apply').onclick=()=>applyLine(e)
-  $('undo').onclick=()=>historyMove(e,e.past,e.future)
-  $('redo').onclick=()=>historyMove(e,e.future,e.past)
-  $('finish').onclick=()=>{if(!e.busy&&!e.active&&e.output){clear();save(e.output,'pdf');$('out').querySelector('a').click();e.message='Download requested. Check the new PDF before sharing.';syncBar(e)}}
+  $('previous').onclick=()=>withDraft(e,()=>paint(e,e.page-1));$('next').onclick=()=>withDraft(e,()=>paint(e,e.page+1))
+  $('current').onchange=()=>{const n=Math.min(e.pdf.numPages,Math.max(1,Math.floor(num('current'))));withDraft(e,()=>paint(e,n)).then(ok=>{if(!ok&&editor===e)$('current').value=e.page})}
+  $('zoom').onchange=()=>withDraft(e,()=>paint(e,e.page))
+  $('cancelEdit').onclick=()=>cancelLine(e,true)
+  $('eraseText').onclick=()=>{if(e.active){e.active.input.value='';applyLine(e,true)}}
+  $('apply').onclick=()=>applyLine(e,true)
+  $('undo').onclick=()=>withDraft(e,()=>historyMove(e,e.past,e.future))
+  $('redo').onclick=()=>withDraft(e,()=>historyMove(e,e.future,e.past))
+  $('finish').onclick=()=>finishEditor(e)
   $('status').textContent='';await paint(e,1)
  }catch(err){if(e===editor){disposeEditor();$('workbench').hidden=true;$('status').textContent=err.message||String(err);$('go').disabled=true}}
 }
 function syncBar(e){
  if(editor!==e)return
- let lock=e.busy||!!e.active
- for(let id of ['previous','current','next','zoom','undo','redo','finish'])$(id).disabled=lock
- $('previous').disabled=lock||e.page===1;$('next').disabled=lock||e.page===e.pdf.numPages
- $('undo').disabled=lock||!e.past.length;$('redo').disabled=lock||!e.future.length
- $('finish').disabled=lock||!e.changes.size
+ let lock=e.busy
+ const metaOpen=!$('editorMetadata').hidden
+ for(let id of ['previous','current','next','zoom','undo','redo','finish','metaToggle','originalCopy'])$(id).disabled=lock
+ $('previous').disabled=lock||metaOpen||e.page===1;$('next').disabled=lock||metaOpen||e.page===e.pdf.numPages
+ $('current').disabled=lock||metaOpen;$('zoom').disabled=lock||metaOpen
+ $('undo').disabled=lock||metaOpen||(!e.past.length&&!e.active);$('redo').disabled=lock||metaOpen||!e.future.length
+ $('finish').disabled=lock||(!e.changes.size&&!e.active&&!metadataDirty(e))
+ $('metaKeep').disabled=lock;for(const k of metaKeys)$(metaId(k)).disabled=lock||!$('metaKeep').checked
+ if(e.active)e.active.input.disabled=lock
  $('format').hidden=!e.active;$('format').inert=e.busy
- $('summary').textContent=e.changes.size+' change'+(e.changes.size===1?'':'s')+' across '+new Set([...e.changes.values()].map(x=>x.line.page)).size+' pages'
+ const fallbacks=[...e.changes.values()].filter(c=>c.text&&c.face==='Auto'&&!sourceGlyphsAvailable(c.line,c.text)).length
+ $('summary').textContent=e.changes.size+' change'+(e.changes.size===1?'':'s')+' across '+new Set([...e.changes.values()].map(x=>x.line.page)).size+' pages'+(fallbacks?' · '+fallbacks+' standard-font fallback'+(fallbacks===1?'':'s'):'')
  $('help').textContent=e.message
 }
 async function paint(e,n){
@@ -237,7 +322,7 @@ async function paint(e,n){
   if(editor!==e)return
   let sheet=$('paper');sheet.style.width=viewport.width+'px';sheet.style.height=viewport.height+'px';sheet.replaceChildren(canvas)
   if(e.page!==n)$('pasteboard').scrollTo(0,0)
-  e.page=n;$('current').value=n
+  e.page=n;$('current').value=n;e.targets=new Map()
   for(let line of lines){
    const change=e.changes.get(line.id),target=document.createElement('button')
    const [x,y]=viewport.convertToViewportPoint(line.x,line.y+line.ascent*line.h)
@@ -246,12 +331,27 @@ async function paint(e,n){
    target.title=change?change.text||'Deleted text':line.text
    target.setAttribute('aria-label','Edit '+target.title)
    Object.assign(target.style,{left:x+'px',top:y+'px',width:Math.max(5,line.w*px)+'px',height:Math.max(6,line.h*px*1.08)+'px',transform:'rotate('+viewport.rotation+'deg)'})
-   target.onclick=()=>beginLine(e,line,target,px)
-   sheet.append(target)
+   target.onclick=()=>selectLine(e,line.id)
+   e.targets.set(line.id,{line,target,px});sheet.append(target)
   }
-  e.message=e.hint=lines.length?'Select outlined text to edit. Changes appear in green.':'No safely editable text here. Scans, outlines and complex text layouts are read-only.'
+  e.message=e.hint=lines.length?'Select any outlined text. Selecting another line, changing page, or saving commits the current edit. Changes appear in green.':'No safely editable text here. Scans, outlines and complex text layouts are read-only.'
  }catch(err){e.message='Page unavailable. '+err.message;$('current').value=e.page}
  finally{e.busy=false;syncBar(e)}
+}
+async function selectLine(e,id){
+ if(e.active?.line.id===id){e.active.input.focus();return}
+ await withDraft(e,()=>{const entry=e.targets.get(id);if(entry)beginLine(e,entry.line,entry.target,entry.px)})
+}
+function sourceGlyphsAvailable(line,text){
+ const r=line.group[0]
+ return !!line.len&&[...text].every(c=>{const g=r.details.glyphs.get(c);return g&&g.originalCharCode>=0&&g.originalCharCode<16**line.len})
+}
+function updateFontStatus(e){
+ if(!e.active)return
+ const {line,input}=e.active,face=val('typeface'),text=input.value
+ const available=sourceGlyphsAvailable(line,text)
+ const source=line.face||'Unknown source font'
+ $('fontStatus').textContent=!text?'Text will be removed.':face!=='Auto'?'Source: '+source+' · Output: '+face:available?'Source: '+source+' · Source glyphs available; review the rendered preview.':'Source: '+source+' · Some glyphs unavailable; output will use '+standardFace(line)+'. The replacement may look different.'
 }
 function beginLine(e,line,target,px){
  if(e.busy||e.active)return
@@ -262,24 +362,30 @@ function beginLine(e,line,target,px){
  Object.assign(input.style,{left:target.style.left,top:target.style.top,transform:target.style.transform,width:Math.max(110,line.w*px+16)+'px',fontSize:Math.max(14,line.h*px)+'px',fontWeight:line.bold?'bold':'normal',fontStyle:line.italic?'italic':'normal',fontFamily:line.family==='Times'?'serif':line.family==='Courier'?'monospace':'Arial'})
  $('points').value=current?.points||pdfNum(line.h);$('typeface').value=current?.face||'Auto';$('fit').checked=current?.fit??true
  e.active={line,input};$('paper').append(input)
- e.message=(line.face||'Original font')+' · '+pdfNum(line.h)+' pt. Missing characters use a standard font. Fit shrinks long text.'
- syncBar(e)
- input.onkeydown=ev=>{if(ev.isComposing)return;if(ev.key==='Enter'){ev.preventDefault();applyLine(e)}if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();cancelLine(e)}}
+ e.message='Edit text, then select another line or save. Done and Enter also commit; Escape cancels.'
+ syncBar(e);updateFontStatus(e)
+ input.oninput=()=>updateFontStatus(e);$('typeface').onchange=()=>updateFontStatus(e)
+ input.onkeydown=ev=>{if(ev.isComposing)return;if(ev.key==='Enter'){ev.preventDefault();applyLine(e,true)}if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();cancelLine(e,true)}}
  input.focus();input.select()
 }
-function cancelLine(e){
+function cancelLine(e,focus=false){
+ const id=e.active?.line.id
  e.active?.input.remove();e.active=null;e.message=e.hint;syncBar(e)
+ if(focus)e.targets.get(id)?.target.focus()
 }
-async function applyLine(e){
- if(!e.active||e.busy)return
+async function applyLine(e,focus=false){
+ if(!e.active||e.busy)return false
  const {line,input}=e.active,text=input.value,face=val('typeface'),fit=$('fit').checked
  const points=num('points')
- if(text&&(!(points>=1)||points>1000)){e.message='Use a font size from 1 to 1000 points.';syncBar(e);return}
+ if(text&&(!(points>=1)||points>1000)){e.message='Use a font size from 1 to 1000 points.';syncBar(e);return false}
  const next=new Map(e.changes)
  if(text===line.text&&face==='Auto'&&points===+pdfNum(line.h))next.delete(line.id)
  else next.set(line.id,{line,text,face,fit,points})
- const prev=e.changes
- await updatePreview(e,next,()=>{e.past.push({state:prev,page:e.page});e.future=[];cancelLine(e)},e.page)
+ const prev=e.changes,old=prev.get(line.id),now=next.get(line.id)
+ if(!old&&!now||old&&now&&['text','face','fit','points'].every(k=>old[k]===now[k])){cancelLine(e,focus);return true}
+ const committed=await updatePreview(e,next,()=>{e.past.push({state:prev,page:e.page});e.future=[];cancelLine(e)},e.page)
+ if(committed&&focus)e.targets.get(line.id)?.target.focus()
+ return committed
 }
 async function historyMove(e,from,to){
  if(e.busy||e.active||!from.length)return
@@ -291,12 +397,12 @@ async function updatePreview(e,edits,commit,n){
  try{
   let output=edits.size?await writeEdits(e.original,edits):null
   let preview=output?await readPDF(new Blob([output])):e.pdf
-  if(editor!==e){if(preview!==e.pdf)await preview.destroy();return}
+  if(editor!==e){if(preview!==e.pdf)await preview.destroy();return false}
   const old=e.preview
   commit();e.changes=edits;e.preview=preview;e.output=output
   if(old!==e.pdf)old.destroy()
-  await paint(e,n)
- }catch(err){e.message=err.message||String(err);e.busy=false;syncBar(e)}
+  await paint(e,n);return editor===e
+ }catch(err){e.message=err.message||String(err);e.busy=false;syncBar(e);e.active?.input.focus();return false}
 }
 
 
@@ -353,7 +459,7 @@ if(restoreStar){
 function choose(i){group=i;$('q').value='';render()}
 $('home').onclick=()=>choose(0);$('favs').onclick=()=>choose(5);$('q').oninput=()=>render();render()
 const val=id=>$(id)?.value||'',num=id=>Number(val(id)),field=(id,label,v='',type='text')=>'<label>'+label+'<input id="'+id+'" type="'+type+'" value="'+v+'"></label>',select=(id,label,values)=>'<label>'+label+'<select id="'+id+'">'+values.map(v=>'<option>'+v+'</option>').join('')+'</select></label>'
-function clear(){if(url)URL.revokeObjectURL(url);$('out').replaceChildren();$('status').textContent=''}
+function clear(){if(url)URL.revokeObjectURL(url);if($('editorDownload')){$('editorDownload').hidden=true;$('editorDownload').removeAttribute('href')}$('out').replaceChildren();$('status').textContent=''}
 function showFiles(){clear();if(isStudio()&&job!==3){startDesk();return}if(job===3)startEditor(list[0]);$('files').replaceChildren();list.forEach((f,i)=>{let r=document.createElement('div');r.className='row';let s=document.createElement('span');s.dir='auto';s.textContent=f.name;r.append(s);for(let [t,a] of [['Earlier',()=>list.splice(i-1,0,list.splice(i,1)[0])],['Remove',()=>list.splice(i,1)]]){if(!i&&t==='Earlier')continue;let b=document.createElement('button');b.textContent=t;b.onclick=()=>{a();showFiles()};r.append(b)}$('files').append(r)})}
 function add(fs){
 if(isStudio()&&Array.from(fs).some(f=>!($('pick').accept.split(',').some(x=>x.startsWith('.')?f.name.toLowerCase().endsWith(x):f.type===x||/\.(jpe?g|png)$/i.test(f.name))))){$('status').textContent='Choose '+supported(job).toLowerCase()+'.';return}
@@ -392,7 +498,7 @@ if(is(0,1,8,9,10,18,19,34,35,36,37))h+='<p>Copying pages can discard form behavi
 if(i===13)h+=field('margin','Inset from visible edges (points)',20,'number')+
  '<p id=cropScope>Cropping changes what is visible. Hidden content remains recoverable. This is not redaction.</p>'
 if(i===43)h+='<p>The Page column uses original page numbers. Pages with no extractable text are omitted.</p>'
-if(i===23)h+=field('meta','Title')+field('author','Author')+field('subject','Subject')
+if(i===23)h+=field('meta','Title')+field('author','Author')+field('subject','Subject')+field('keywords','Keywords')+'<p>Source creation details are retained; revised files record the actual modification date and ToolsHub as producer.</p><details><summary>Inspect source metadata</summary><pre id=sourceMetadata>Choose a PDF.</pre></details>'
 if(i===27)h+=select('paper','Paper',['A4','Letter'])+
   '<p id=resizeScope>Fits the visible page onto new paper without stretching it. Form fields are flattened. Links and comments are removed; pages containing only annotations may be blank. This is not redaction. Keep the original.</p>'
 if(i===33)h+='<div id=formPanel></div><textarea hidden id=values>{}</textarea>'
@@ -410,7 +516,7 @@ if(i===29)h+=field('highlightColor','Highlight color','#ffdf00','color')+select(
 if(is(6,28,52))h='<p>Click the page to position your item. Review the result before downloading.</p>'+h
 if(is(29,30))h='<p>Drag on the page to mark a rectangle.</p>'+h
 if(i===29)h+='<p>Only the selected page receives the highlight.</p>'
-if(i===24)h+='<p>This clears common document properties only. It does not remove XMP, attachments, comments or document contents.</p>'
+if(i===24)h+='<p>This clears the editable title, author, subject and keywords only. Revision provenance is retained; this is not secure redaction or removal of all metadata, attachments or comments.</p>'
 if(i===22)h+='<p>Review the document properties and dimensions for each page.</p>'
 if(i===42)h+='<p>Compares extracted text at the same page numbers. The report skips pages with no extractable text. Put the original first and the revised PDF second.</p>'
 if(i===16||i===41)h+=select('textFont','Typeface',['Helvetica','Times-Roman','Courier'])+select('pointSize','Text size',[12,10,14,16,18])
@@ -521,7 +627,7 @@ if(optionalEngine&&!window[optionalEngine[0]])await new Promise((resolve,reject)
 check(list.length,'Choose a file first.');let is=(...a)=>a.includes(i),f=list[0],{PDFDocument:D,degrees,rgb}=window.PDFLib||{}
 check(D,'PDF library unavailable. Check your internet connection and reload.')
 let d=await D.create(),zip=window.JSZip&&new JSZip(),finish=async()=>{check(d.getPageCount(),'Keep at least one page.');save(await d.save(),'pdf')},pack=async()=>save(await zip.generateAsync({type:'blob'}),'zip'),load=async file=>D.load(await file.arrayBuffer(),{updateMetadata:false}),img=async file=>{check(file,'Select an image.');let bytes=await file.arrayBuffer();return new Uint8Array(bytes)[0]===137?d.embedPng(bytes):d.embedJpg(bytes)}
-if(i===3){check(editor?.output,'Apply a change first.');return save(editor.output,'pdf')}
+if(i===3){check(editor,'Open a PDF first.');return finishEditor(editor)}
 if(i===47)check(val('password').length>0,'Enter the document password.')
 if(i===46||i===48){
  const source=await D.load(await f.arrayBuffer(),{updateMetadata:false,throwOnInvalidObject:true})
@@ -569,7 +675,7 @@ if(i===30)check(Number.isInteger(num('page'))&&num('page')>=1&&num('page')<=src.
 let wanted=pages($('range')?val('range'):'all',src.numPages)
 for(let [order,pageNo] of wanted.entries()){let j=pageNo+1;if($('percent')){$('percent').hidden=false;$('percent').max=wanted.length;$('percent').value=order+1}$('status').textContent='Processing '+(order+1)+' of '+wanted.length;let p=await src.getPage(j)
 if(is(15,38,40,42,43)){
- const text=(await p.getTextContent()).items.map(x=>(x.str||'')+(x.hasEOL?'\n':' ')).join('').trim()
+ const text=(await pageTextContent(p)).items.map(x=>(x.str||'')+(x.hasEOL?'\n':' ')).join('').trim()
  texts.push(i===43?{pageNumber:j,text}:text)
  continue
 }
@@ -619,10 +725,10 @@ if(is(1,37)){let ranges=i===1?ids.map(k=>[k]):val('range').split(',').map(s=>pag
 if(is(8,9,10,18,19,35,36)){if(i===9)ids=all.filter(k=>!ids.includes(k));if(i===18)ids=all.reverse();if(i===19)ids=all.flatMap(k=>ids.includes(k)?[k,k]:[k]);if(is(35,36))ids=all.filter(k=>k%2===i-35);for(let k of ids)d.addPage((await d.copyPages(src,[k]))[0]);return finish()}
 if(i===27){await fitPdfToPaper(src,d,PDFLib.PageSizes[val('paper')],degrees);return finish()}
 d=src
-if(i===22){let pre=document.createElement('pre');pre.textContent=['Pages: '+n,'Title: '+(d.getTitle()||'—'),'Author: '+(d.getAuthor()||'—'),'Subject: '+(d.getSubject()||'—'),'Creator: '+(d.getCreator()||'—'),...d.getPages().map((p,j)=>(j+1)+': '+p.getWidth().toFixed(1)+' × '+p.getHeight().toFixed(1)+' pt, '+p.getRotation().angle+'°')].join('\n');$('out').append(pre);$('status').textContent='';return}
+if(i===22){let reader=await readPDF(f);try{let pre=document.createElement('pre');pre.textContent=await describeMetadata(reader,d,f)+'\n\nPage dimensions\n'+d.getPages().map((p,j)=>(j+1)+': '+p.getWidth().toFixed(1)+' × '+p.getHeight().toFixed(1)+' pt, '+p.getRotation().angle+'°').join('\n');$('out').append(pre);$('status').textContent='';return}finally{await reader.destroy()}}
 if(i===20){let p=d.getPage(num('page')-1);d.insertPage(num('page'),[p.getWidth(),p.getHeight()])}
 if(i===21){check(d.getForm().getFields().length,'No form fields found.');d.getForm().flatten()}
-if(is(23,24)){d.setTitle(val('meta'));d.setAuthor(val('author'));d.setSubject(val('subject'));if(i===24){d.setKeywords([]);d.setProducer('');d.setCreator('')}}
+if(is(23,24)){unsignedOnly(d);const data=i===23?{title:val('meta'),author:val('author'),subject:val('subject'),keywords:val('keywords')}:{title:'',author:'',subject:'',keywords:''};const changed=i===23?Object.keys(data).filter(k=>data[k]!==desk?.sourceMeta?.[k]):Object.keys(data);const warning=recordRevision(d,data,i===23?'Descriptive metadata edited':'Descriptive metadata cleared',PDFLib,changed);await finish();if(warning)$('status').textContent=warning;return}
 if(i===32){let fields=d.getForm().getFields();check(fields.length,'No form fields found.');return save(JSON.stringify(Object.fromEntries(fields.map(x=>[x.getName(),x.getText?.()??x.isChecked?.()??x.getSelected?.()??''])),null,2),'json')}
 if(i===33){let data=JSON.parse(val('values'));check(data&&typeof data==='object'&&!Array.isArray(data)&&Object.keys(data).length,'Enter a JSON object with field names.');for(let [k,v] of Object.entries(data)){let form=d.getForm();if(typeof v==='boolean')form.getCheckBox(k)[v?'check':'uncheck']();else form.getTextField(k).setText(String(v))}}
 if(i===44){let file=$('extra').files[0];check(file,'Choose an attachment.');await d.attach(await file.arrayBuffer(),file.name)}
@@ -783,8 +889,8 @@ async function showSource(index,output=false){
   d.reader=reader;d.count=reader.numPages
   if(!output&&!d.initialized){
    d.initialized=true
-   if(job===23){let {info}=await reader.getMetadata();if(ver!==session)return
-    $('meta').value=info.Title||'';$('author').value=info.Author||'';$('subject').value=info.Subject||''}
+   if(job===23){const doc=await PDFLib.PDFDocument.load(await file.arrayBuffer(),{updateMetadata:false});const {metadata}=await reader.getMetadata(),m=descriptiveMetadata(doc,metadata),report=await describeMetadata(reader,doc,file);if(ver!==session)return
+    d.sourceMeta=m;$('meta').value=m.title;$('author').value=m.author;$('subject').value=m.subject;$('keywords').value=m.keywords;$('sourceMetadata').textContent=report}
    if(job===33){await buildForm(file,ver);if(ver!==session)return}
    if(job===45){const files=await reader.getAttachments();if(ver!==session)return
     $('attachmentNames').textContent=Object.values(files||{}).map(z=>z.filename+' · '+formatSize(z.content.length)).join('\n')||'No embedded files found.'}

@@ -1,5 +1,6 @@
 """Stop real OCR during model startup and active recognition, then retry."""
 import os
+import re
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -87,13 +88,19 @@ with TemporaryDirectory(prefix="toolshub-ocr-cancel-") as tmp, sync_playwright()
     page.on("request", lambda request: uploads.append(request.url) if request.method in ("POST","PUT","PATCH") else None)
     page.route("**/eng.traineddata.gz", lambda route: held.append(route))
     page.route("**/tesseract-controlled.mjs", lambda route: module_held.append(route))
-    assert page.goto(base+"/tools/pdf-tools?tool=ocr-pdf", wait_until="domcontentloaded").ok
+    assert page.goto(base+"/tools/pdf-tools?tool=ocr-pdf", wait_until="networkidle").ok
     frame = page.frame_locator("iframe")
     expect(frame.locator("#title")).to_have_text("OCR PDF")
+    expect(frame.locator("#modal")).to_be_visible()
+    # Wait for the parent to confirm positive iframe readiness before
+    # selecting a file; an unhydrated Next route may still be navigating.
+    expect(page.locator(".th-pdf-startup")).to_have_count(0)
     actual = page.frames[1]
     frame.locator("#pick").set_input_files(pdf)
     go, stop = frame.locator("#go"), frame.locator("#stopOcr")
     expect(stop).to_be_hidden()
+    expect(frame.locator("#modal")).to_have_class(re.compile(r"\bloaded\b"))
+    expect(go).to_be_visible()
     expect(go).to_be_enabled()
     go.tap()
     expect(stop).to_be_visible()
@@ -154,8 +161,9 @@ with TemporaryDirectory(prefix="toolshub-ocr-cancel-") as tmp, sync_playwright()
     # A fresh job on the original must produce only the selected page.
     frame.locator("#range").fill("2")
     go.tap()
-    with page.expect_download(timeout=90000) as download:
-        frame.locator("#out a").click(timeout=85000)
+    expect(frame.locator("#status")).to_have_text("Ready.", timeout=85000)
+    with page.expect_download(timeout=10000) as download:
+        frame.locator("#out a").click()
     result = Path(tmp) / "ocr.txt"
     download.value.save_as(result)
     output = result.read_text()

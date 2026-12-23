@@ -84,8 +84,8 @@ with sync_playwright() as pw:
         page.wait_for_timeout(400)
         for new_tab in page.context.pages:
             if new_tab != page:
-                new_tab.wait_for_load_state("domcontentloaded")
-                assert "/tools/pdf-tools?tool=ocr-pdf" in new_tab.url
+                new_tab.wait_for_url(lambda value: urlsplit(value).path == "/tools/pdf-tools" and
+                                     parse_qs(urlsplit(value).query).get("tool") == ["ocr-pdf"])
                 new_tab.close()
         assert page.url == base + "/tools"
         page.wait_for_timeout(400)

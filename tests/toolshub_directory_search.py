@@ -1,6 +1,6 @@
 """Check compact discovery and actionable workspace search results."""
 import os
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -43,12 +43,15 @@ with sync_playwright() as pw:
             page.wait_for_url(lambda url: parse_qs(urlsplit(url).query).get("search") == [term])
             result = page.locator("main a").filter(has=page.get_by_role("heading", name=label, exact=True))
             expect(result).to_have_count(1)
-            expect(result).to_have_attribute("href", "/tools/pdf-tools?tool=" + slug)
+            href = "/tools/pdf-tools?" + urlencode({"tool": slug, "directorySearch": term})
+            expect(result).to_have_attribute("href", href)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             result.focus()
             expect(result).to_be_focused()
             result.press("Enter")
-            page.wait_for_url("**/tools/pdf-tools?tool=" + slug)
+            page.wait_for_url(lambda url: urlsplit(url).path == "/tools/pdf-tools" and parse_qs(urlsplit(url).query).get("tool") == [slug])
+            frame_url = urlsplit(page.locator("iframe").get_attribute("src"))
+            assert parse_qs(frame_url.query) == {"tool": [slug]}
             frame = page.frame_locator("iframe")
             expect(frame.locator("#title")).to_have_text(label, timeout=20000)
             expect(frame.locator("#modal")).to_be_visible()

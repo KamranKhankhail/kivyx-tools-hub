@@ -106,6 +106,14 @@ export default function Directory({initialSearch, initialLocale}) {
   // A full navigation gives browser Back a fresh, URL-backed directory state.
   // WebKit can try to hydrate a stale directory after a client transition and reload.
   const CardLink = words.length ? "a" : Link;
+  function cardHref(path) {
+    if (path !== "pdf-tools" && !path.startsWith("pdf-tools?")) return "/tools/" + path;
+    // The catalogue's search is separate from the PDF workspace's own search.
+    const params = new URLSearchParams(path.split("?")[1]);
+    if (locale === "ur") params.set("directoryLang", "ur");
+    if (query.trim()) params.set("directorySearch", query.trim().slice(0, 120));
+    return "/tools/pdf-tools" + (params.size ? "?" + params.toString() : "");
+  }
   const number = new Intl.NumberFormat(locale).format(matches.length);
   return <main className={`th-experience ${styles.main}`} lang={locale} dir={locale==="ur"?"rtl":"ltr"}>
     <header className={styles.hero}>
@@ -129,7 +137,7 @@ export default function Directory({initialSearch, initialLocale}) {
     </div>
     <div className={styles.grid}>{matches.map(({category,label,summary,path,lang})=>{
       const Icon=icons[category];
-      return <CardLink key={path} className={styles.card} href={"/tools/"+path}>
+      return <CardLink key={path} className={styles.card} href={cardHref(path)}>
         <span className={styles.tile}><Icon aria-hidden size={21}/></span>
         <ArrowUpRight className={styles.arrow} aria-hidden size={19}/>
         <span className={styles.category}>{m.labels[category]}</span>

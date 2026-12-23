@@ -1,7 +1,22 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export default function PdfWorkspace({ initialTool, search }) {
+const recoveryCopy = {
+  en: {
+    label: "PDF workspace status",
+    slow: "The PDF workspace hasn’t finished starting. You can wait a little longer or return to all tools.",
+    loading: "Opening the PDF workspace…",
+    back: "Return to all tools",
+  },
+  ur: {
+    label: "پی ڈی ایف ورک اسپیس کی حالت",
+    slow: "پی ڈی ایف ورک اسپیس ابھی مکمل طور پر نہیں کھلی۔ آپ تھوڑا اور انتظار کر سکتے ہیں یا ٹولز کی فہرست پر واپس جا سکتے ہیں۔",
+    loading: "پی ڈی ایف ورک اسپیس کھل رہی ہے…",
+    back: "ٹولز کی فہرست پر واپس جائیں",
+  },
+};
+
+export default function PdfWorkspace({ initialTool, search, directoryLocale, returnHref }) {
   const frame = useRef(null);
   const [startup, setStartup] = useState("loading");
 
@@ -41,14 +56,14 @@ export default function PdfWorkspace({ initialTool, search }) {
   }, [startup]);
 
   const query = new URLSearchParams({ tool: initialTool, search });
+  const copy = recoveryCopy[directoryLocale];
   return (
     <>
       {startup !== "ready" && (
-        <section className="th-experience th-pdf-startup" aria-label="PDF workspace status">
-          <p role="status">{startup === "slow"
-            ? "The PDF workspace hasn’t finished starting. You can wait a little longer or return to all tools."
-            : "Opening the PDF workspace…"}</p>
-          <a href="/tools">Return to all tools</a>
+        <section className="th-experience th-pdf-startup" lang={directoryLocale}
+          dir={directoryLocale === "ur" ? "rtl" : "ltr"} aria-label={copy.label}>
+          <p role="status">{startup === "slow" ? copy.slow : copy.loading}</p>
+          <a href={returnHref}>{copy.back}</a>
         </section>
       )}
       <iframe ref={frame} title="ToolsHub PDF Tools" onLoad={checkReady}

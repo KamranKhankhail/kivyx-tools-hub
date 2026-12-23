@@ -40,9 +40,12 @@ with sync_playwright() as pw:
         for term, label, slug in cases:
             search.fill(term)
             expect(search).to_be_focused()
-            page.wait_for_url(lambda url: parse_qs(urlsplit(url).query).get("search") == [term])
             result = page.locator("main a").filter(has=page.get_by_role("heading", name=label, exact=True))
             expect(result).to_have_count(1)
+            # Directory search uses history.replaceState, not a navigation.
+            # Verify the real location after React updates rather than waiting
+            # for a browser navigation notification.
+            page.wait_for_function("term => new URL(location.href).searchParams.get('search') === term", arg=term)
             href = "/tools/pdf-tools?" + urlencode({"tool": slug, "directorySearch": term})
             expect(result).to_have_attribute("href", href)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")

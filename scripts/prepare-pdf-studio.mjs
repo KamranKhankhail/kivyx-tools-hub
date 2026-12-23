@@ -1,4 +1,4 @@
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,3 +23,14 @@ await copyFile(join(root, "node_modules/@tesseract.js-data/eng/4.0.0_best_int/en
 await Promise.all(Object.entries(assets).map(([name, source]) =>
   copyFile(join(root, "node_modules", source), join(output, name))
 ));
+
+// Tesseract's createWorker resolves only after model initialization. Give its
+// unchanged browser bundle a run-local Worker constructor so we can terminate
+// the actual worker even during startup, without changing window.Worker.
+const tesseract = await readFile(join(root, "node_modules/tesseract.js/dist/tesseract.min.js"), "utf8");
+await writeFile(join(output, "tesseract-controlled.mjs"),
+  "/* Tesseract.js license: tesseract.js.LICENSE.txt */\n" +
+  "export function createTesseract(Worker) {\nconst module = { exports: {} };\nconst exports = module.exports;\n" +
+  tesseract.replace(/\n\/\/# sourceMappingURL=.*$/, "") +
+  "\nreturn module.exports;\n}\n"
+);

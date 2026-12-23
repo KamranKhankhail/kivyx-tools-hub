@@ -1,4 +1,5 @@
 import { pdfToolCatalog as catalog, pdfToolSlug } from './catalog.mjs'
+import { recognizePdf } from './ocr-run.mjs'
 
 
 const bytes=(...parts)=>{const a=parts.map(p=>typeof p==='string'?new TextEncoder().encode(p):typeof p==='number'?Uint8Array.of(p):new Uint8Array(p)),out=new Uint8Array(a.reduce((s,p)=>s+p.length,0));let pos=0;for(const p of a){out.set(p,pos);pos+=p.length}return out}
@@ -379,7 +380,7 @@ if(i===47)h+=field('password','Current password','','password')+'<p>Only open fi
 if(i===48)h+='<p>Sign an unsigned PDF on this device using an X.509 certificate and matching RSA key (2048 bits or larger). Supply separate PEM files. Never share your private key. This tool verifies the key match only. Check expiry, chain trust and signing authority separately. No trusted timestamp is added.</p><label>Certificate (PEM)<input accept=".pem,.crt,.cer" style="display:block" id=certificate type=file></label><label>Unencrypted PKCS#8 private key (PEM)<input accept=".pem,.key" style="display:block" id=keyfile type=file></label>'
 if(is(49,50))h+='<p>Preserves the appearance as images. Text is not editable. Mixed slide sizes are fitted to the first slide.</p>'
 if(i===51)h+='<p>Only for unchanged DOCX files made with ToolsHub’s layout export. Edits in Word are not imported.</p>'
-if(i===39)h+='<p>English recognition. The language model loads once requested; your PDF stays on this device.</p>'
+if(i===39)h+='<p>English recognition. The language model loads once requested; your PDF stays on this device. Stop OCR at any time without changing the original.</p>'
 if(is(1,7,8,9,10,11,12,13,19,37))h+=field('range','Pages in order, e.g. 1-3,5,7',is(9,19,37)?'':'all')
 if(is(52,6,20,28,29,30))h+=field('page',i===20?'Insert after page':'Page',1,'number')
 if(is(52,11))h+=field('txt','Text',i===11?'DRAFT':'')+field('size','Font size in points',i===11?48:18,'number')+field('color','Ink','#382e70','color')
@@ -491,9 +492,24 @@ async function fitPdfToPaper(source,target,size,degrees){
   sheet.drawPage(form,{x,y,xScale:scale,yScale:scale,rotate:degrees(-turn)})
  }
 }
-async function run(i,list){
+async function run(i,list,signal){
 check(!unavailable.has(i),'This tool is not available.')
-const optionalEngine=({39:['Tesseract','tesseract'],40:['docx','docx'],49:['docx','docx'],50:['PptxGenJS','pptx']})[i]
+if(i===39){
+ check(list.length,'Choose a file first.')
+ signal.throwIfAborted()
+ const range=val('range'),scale=(num('scale')||144)/72
+ const text=await recognizePdf({file:list[0],assets,scale,signal,
+  selectPages:n=>pages(range,n),
+  progress:(message,completed,total)=>{
+   $('status').textContent=message
+   $('percent').hidden=false
+   if(total){$('percent').max=total;$('percent').value=completed}
+   else $('percent').removeAttribute('value')
+  }})
+ signal.throwIfAborted()
+ return save(text,'txt')
+}
+const optionalEngine=({40:['docx','docx'],49:['docx','docx'],50:['PptxGenJS','pptx']})[i]
 if(optionalEngine&&!window[optionalEngine[0]])await new Promise((resolve,reject)=>{
  const s=document.createElement('script')
  s.src='/pdf-studio/'+optionalEngine[1]+'.js'
@@ -545,23 +561,9 @@ for(let l of textLines){do{if(y<45){p=d.addPage();y=790}let k=Math.min(l.length,
 if(is(9,19))check(val('range').trim(),'Select at least one page.')
 if(is(0,34,42))check(i===0?list.length>=2:list.length===2,'Choose '+(i===0?'at least ':'')+'two PDFs.')
 if(is(0,34)){let sets=[];for(let file of list){let src=await load(file);sets.push(await d.copyPages(src,src.getPageIndices()))}if(i===0)sets.flat().forEach(p=>d.addPage(p));else for(let j=0;j<Math.max(...sets.map(s=>s.length));j++)for(let s of sets)if(s[j])d.addPage(s[j]);return finish()}
-if(is(2,4,14,15,25,26,30,31,38,39,40,42,43,45,47,49,50)){
-let lines=[],worker,frames=[]
-if(i===39){
- let timer;
- try{
-  const start=Tesseract.createWorker('eng',1,{
-   langPath:new URL('/pdf-studio/languages',location.origin).href,
-   cacheMethod:'none',workerPath:assets.ocr,workerBlobURL:false,corePath:assets.core,
-   errorHandler:()=>$('status').textContent='Could not load the OCR engine.'
-  });
-  worker=await Promise.race([start,new Promise((_,reject)=>{
-   timer=setTimeout(()=>{start.then(w=>w.terminate()).catch(()=>{});reject(Error('OCR startup timed out.'))},45000)
-  })]);
- }catch(e){throw Error('OCR could not start. Reload the page and try again. '+(e.message||e))}
- finally{clearTimeout(timer)}
-}
-try{for(let file of list){let src=await readPDF(file,i===47?val('password'):undefined),texts=[];try{
+if(is(2,4,14,15,25,26,30,31,38,40,42,43,45,47,49,50)){
+let lines=[],frames=[]
+for(let file of list){let src=await readPDF(file,i===47?val('password'):undefined),texts=[];try{
 if(i===45){let items=Object.values(await src.getAttachments()||{});check(items.length,'No embedded files found.');items.forEach((v,j)=>zip.file(j+'-'+v.filename.replace(/[\\/:]/g,'_'),v.content));return pack()}
 if(i===30)check(Number.isInteger(num('page'))&&num('page')>=1&&num('page')<=src.numPages,'Invalid page.')
 let wanted=pages($('range')?val('range'):'all',src.numPages)
@@ -573,12 +575,11 @@ if(is(15,38,40,42,43)){
 }
 let scale=(num('scale')||144)/72,v=p.getViewport({scale}),c=document.createElement('canvas');check(v.width*v.height<32000000,'Page too large. Try a lower resolution.');c.width=Math.ceil(v.width);c.height=Math.ceil(v.height);let ctx=c.getContext('2d');await p.render({canvasContext:ctx,viewport:v}).promise
 if(is(49,50)){frames.push([c.toDataURL('image/png'),v.width/scale,v.height/scale]);c.width=0;p.cleanup();continue}
-if(i===39){texts.push((await worker.recognize(c)).data.text);c.width=0;p.cleanup();continue}
 if(i===25){let pixels=ctx.getImageData(0,0,c.width,c.height),a=pixels.data;for(let k=0;k<a.length;k+=4)a[k]=a[k+1]=a[k+2]=.299*a[k]+.587*a[k+1]+.114*a[k+2];ctx.putImageData(pixels,0,0)}
 if(i===30&&j===num('page')){check(!p.rotate,'Use an unrotated page.');let [x,y,w,h]=box(c.width,c.height);ctx.fillStyle='black';ctx.fillRect(Math.floor(x),Math.floor(y),Math.ceil(w)+1,Math.ceil(h)+1)}
 let ext=i===14?'png':i===31?'webp':'jpeg',blob=await new Promise(r=>c.toBlob(r,'image/'+ext,num('quality')/100||(i===2?.62:.94)));check(blob?.type==='image/'+ext,'Image format unavailable.')
 if(is(4,14,31))zip.file(String(order+1).padStart(4,'0')+'-page-'+j+'.'+ext,blob);else{let width=v.width/scale,height=v.height/scale;d.addPage([width,height]).drawImage(await d.embedJpg(await blob.arrayBuffer()),{width,height})}c.width=0;p.cleanup()}
-lines.push(texts)}finally{await src.destroy()}}}finally{await worker?.terminate()}
+lines.push(texts)}finally{await src.destroy()}}
 if(i===49){
 const {Document,Paragraph,Packer,ImageRun}=docx,sections=frames.map(([data,w,h])=>({properties:{page:{size:{width:Math.round(w*20),height:Math.round(h*20)},margin:{top:0,bottom:0,left:0,right:0,header:0,footer:0}}},children:[new Paragraph({spacing:{before:0,after:0},children:[new ImageRun({type:'png',data,transformation:{width:w*4/3,height:h*4/3},floating:{horizontalPosition:{relative:'page',offset:0},verticalPosition:{relative:'page',offset:0},behindDocument:true}})]})]}))
 let z=await JSZip.loadAsync(await Packer.toBlob(new Document({sections}))),map=new Map()
@@ -641,7 +642,37 @@ if(is(6,28)){if(i===6)check($('pad').dataset.signed,'Draw your signature first.'
 if(i===29)p.drawRectangle({x,y:H-y-height,width,height,color:rgb(...val('highlightColor').slice(1).match(/../g).map(t=>parseInt(t,16)/255)),opacity:num('opacity')/100})}}
 return finish()}
 function box(W,H){let x=num('x'),y=num('y'),w=num('w'),h=num('h');check(x>=0&&y>=0&&x+w<=100&&y+h<=100&&(!$('w')||w>0)&&(!$('h')||h>0),'Check position and dimensions.');return [x*W/100,y*H/100,w*W/100,h*H/100]}
-$('go').onclick=async()=>{clear();if(desk){invalidate();$('modal').classList.add('working');$('studio').inert=true;$('details').inert=true;$('side').scrollTop=$('side').scrollHeight}$('status').textContent='Working…';$('go').disabled=true;$('close').disabled=true;$('modal').oncancel=e=>e.preventDefault();for(let id of ['drop','files','opts'])$(id).inert=true;try{await run(job,list)}catch(e){$('status').textContent=e.message||String(e)}finally{if(desk){$('modal').classList.remove('working');$('studio').inert=false;$('details').inert=false;$('percent').hidden=true;$('side').scrollTop=$('side').scrollHeight}for(let id of ['drop','files','opts'])$(id).inert=false;for(let id of ['password','again','keyfile','certificate'])if($(id))$(id).value='';if($('passwordNote'))$('passwordNote').textContent='';$('go').disabled=$('close').disabled=false;$('modal').oncancel=null}}
+$('go').onclick=async()=>{
+ clear()
+ if(desk){invalidate();$('modal').classList.add('working');$('studio').inert=true;$('details').inert=true;$('side').scrollTop=$('side').scrollHeight}
+ const controller=job===39?new AbortController():null
+ const go=$('go'),close=$('close'),stop=$('stopOcr'),modal=$('modal')
+ $('status').textContent='Working…'
+ go.disabled=close.disabled=true
+ for(let id of ['drop','files','opts'])$(id).inert=true
+ const cancel=()=>{
+  if(!controller||controller.signal.aborted)return
+  stop.disabled=true
+  $('status').textContent='Stopping OCR…'
+  controller.abort()
+ }
+ modal.oncancel=e=>{e.preventDefault();cancel()}
+ if(controller){
+  stop.hidden=false;stop.disabled=false;stop.onclick=cancel;stop.focus()
+ }
+ try{await run(job,list,controller?.signal)}
+ catch(e){$('status').textContent=controller?.signal.aborted?'OCR stopped. No output created. You can start again.':e.message||String(e)}
+ finally{
+  if(desk){modal.classList.remove('working');$('studio').inert=false;$('details').inert=false;$('percent').hidden=true;$('side').scrollTop=$('side').scrollHeight}
+  for(let id of ['drop','files','opts'])$(id).inert=false
+  for(let id of ['password','again','keyfile','certificate'])if($(id))$(id).value=''
+  if($('passwordNote'))$('passwordNote').textContent=''
+  go.disabled=close.disabled=false
+  stop.hidden=true;stop.disabled=false;stop.onclick=null
+  modal.oncancel=null
+  if(controller)go.focus()
+ }
+}
 
 const isStudio=()=>!!$('studio')
 const commonLocales=Array.from(navigator.languages||[]).flatMap(tag=>{

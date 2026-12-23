@@ -22,8 +22,8 @@ Duplicate pages|Repeat selected pages in place.|copy|1
 Insert blank page|Add an empty sheet after a page.|file-plus|1
 Flatten forms|Make filled form fields permanent.|layers|4
 PDF details|Inspect page sizes and metadata.|info|4
-Edit metadata|Change title, author and subject.|tags|2
-Clear metadata|Clear common document info fields.|eraser|4
+Edit metadata|Inspect and revise descriptive properties.|tags|2
+Clear metadata|Clear descriptive fields while recording a revision.|eraser|4
 Grayscale|Render pages in black and white tones.|contrast|4
 Rasterize PDF|Turn pages into fixed images.|scan|4
 Resize PDF|Fit pages onto A4 or US Letter.|maximize|1

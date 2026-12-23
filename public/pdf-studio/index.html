@@ -8,6 +8,7 @@ dialog.editing{width:min(1380px,98vw);max-width:98vw;height:96dvh;max-height:96d
 .editing #opts{height:calc(100% - 50px);min-height:370px}
 #workbench:not([hidden]){display:flex;flex-direction:column;height:100%}
 #bar,#mode,#format:not([hidden]),#info{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#bar,#mode,#info{flex-shrink:0}
 #bar{border-top:1px solid #e9eaf0;padding:9px 0 0}
 #workbench button,#workbench select,#workbench #current{font-size:14px;padding:8px 11px;margin:0;width:auto}
 #workbench #current{width:68px}#workbench label,#workbench #total{font-size:14px}
@@ -27,6 +28,20 @@ dialog.editing{width:min(1380px,98vw);max-width:98vw;height:96dvh;max-height:96d
 #paper .inlineEdit{background:white;outline:2px solid #6041ed;color:#161829;z-index:2}
 @media(max-width:720px){dialog.editing{padding:10px}#bar,#format{gap:5px}#workbench button,#workbench select{padding:7px}#info{font-size:13px}#workbench #finish{margin-left:0}}
 #workbench #points{padding:7px;width:76px;font-size:14px;margin:0}#format label{white-space:nowrap}
+#workbench #bar button,#workbench #format button,#workbench #metaClose{min-height:44px}
+#workbench #typeface{max-width:100%}
+#fontStatus{flex:1 1 100%;font-size:13px;color:var(--th-muted);overflow-wrap:anywhere}
+#editorMetadata{flex:1;min-height:210px;overflow:auto;padding:12px 16px;border:1px solid var(--th-line);border-radius:10px;background:var(--th-surface);color:var(--th-text)}
+#editorMetadata h3{margin:0 0 8px}#editorMetadata p{font-size:14px;color:var(--th-muted);margin:6px 0 10px}
+#metaKeepLabel{display:flex!important;align-items:center;gap:8px;flex-wrap:wrap}
+#metaKeep{width:auto;margin:0;accent-color:var(--th-primary)}
+#metaFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin:10px 0}
+#metaFields label{display:block!important;min-width:0}
+#metaFields input{width:100%;margin:4px 0 0;padding:8px;min-height:44px}
+#metaInspect,#sourceMetadata{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;color:var(--th-text);background:var(--th-muted-bg);padding:10px;border-radius:8px}
+#editorMetadata details{margin:8px 0}#editorMetadata summary{cursor:pointer;padding:8px 0}
+@media(max-width:540px){#metaFields{grid-template-columns:1fr}#editorMetadata{padding:10px}#help{min-width:0;flex-basis:100%}#format{min-width:0;max-width:100%}}
+
 
 [hidden]{display:none!important}
 :root{--ink:#09123a;--ice:#e9fbfd;--teal:#006c70;--line:#d9e3ec}

@@ -31,3 +31,11 @@ jobs:
       - run: python -m pip install -r tests/browser-requirements.txt
       - run: python -m playwright install --with-deps chromium webkit
       - run: bash tests/run-browser-checks.sh
+      - name: Save failed directory trace
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: directory-failure-trace
+          path: test-results/directory-*.zip
+          if-no-files-found: ignore
+          retention-days: 7

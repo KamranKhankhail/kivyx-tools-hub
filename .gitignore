@@ -48,3 +48,6 @@ next-env.d.ts
 !/public/pdf-studio/ocr-run.mjs
 /public/pdf-studio/*.LICENSE.txt
 /public/pdf-studio/languages/
+
+# Synthetic browser regression failure traces
+/test-results/

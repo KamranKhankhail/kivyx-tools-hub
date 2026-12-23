@@ -1,157 +1,111 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Box, keyframes } from "@mui/material";
 import { usePathname } from "next/navigation";
 
-const bounceY = keyframes`
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-18px); }
+const sweep = keyframes`
+  from { transform: translateX(-100%); }
+  to { transform: translateX(340%); }
 `;
 
-const fadeOut = keyframes`
-  0% { opacity: 1; }
-  100% { opacity: 0; }
-`;
+const SHOW_DELAY_MS = 150;
+const MAX_DURATION_MS = 6000;
 
-const PageLoader = () => {
+export default function PageLoader() {
   const [loading, setLoading] = useState(false);
-  const [fading, setFading] = useState(false);
-  const [targetPath, setTargetPath] = useState(null);
   const pathname = usePathname();
 
-  // Prevent body scroll when loader is active
   useEffect(() => {
-    if (loading) {
-      const scrollY = window.scrollY;
+    let showTimer;
+    let deadlineTimer;
 
-      const preventScroll = (e) => {
-        e.preventDefault();
-        window.scrollTo(0, scrollY);
-      };
-
-      document.addEventListener("wheel", preventScroll, { passive: false });
-      document.addEventListener("touchmove", preventScroll, { passive: false });
-      document.addEventListener("keydown", (e) => {
-        if (
-          [
-            "ArrowUp",
-            "ArrowDown",
-            "PageUp",
-            "PageDown",
-            "Home",
-            "End",
-          ].includes(e.key)
-        ) {
-          e.preventDefault();
-        }
-      });
-
-      return () => {
-        document.removeEventListener("wheel", preventScroll);
-        document.removeEventListener("touchmove", preventScroll);
-      };
+    // A committed path change (including a redirect), browser history
+    // activation, or a stalled navigation releases the same indicator.
+    function clearTimers() {
+      clearTimeout(showTimer);
+      clearTimeout(deadlineTimer);
     }
-  }, [loading]);
 
-  useEffect(() => {
-    if (loading && targetPath) {
-      const targetPathWithoutHash = targetPath.split("#")[0];
-      const currentPathWithoutHash = pathname.split("#")[0];
-
-      const isAnchorNavigation = targetPath.includes("#");
-
-      let shouldCloseLoader = false;
-      // let closeDelay = 800;
-      let closeDelay = 400;
-
-      if (!isAnchorNavigation) {
-        shouldCloseLoader = pathname === targetPath;
-      } else {
-        shouldCloseLoader = currentPathWithoutHash === targetPathWithoutHash;
-        // closeDelay = 500;
-        closeDelay = 200;
-      }
-
-      if (shouldCloseLoader) {
-        const timer = setTimeout(() => {
-          setFading(true);
-          setTimeout(() => {
-            setLoading(false);
-            setFading(false);
-            setTargetPath(null);
-          }, 100);
-        }, closeDelay);
-
-        return () => clearTimeout(timer);
-      }
+    function stop() {
+      clearTimers();
+      setLoading(false);
     }
-  }, [pathname, loading, targetPath]);
 
-  useEffect(() => {
-    const handleClick = (e) => {
-      const linkElement = e.target.closest("a[href]");
-      if (linkElement) {
-        const href = linkElement.getAttribute("href");
+    stop();
 
-        if (
-          href &&
-          href.startsWith("/") &&
-          !href.startsWith("//") &&
-          href !== pathname
-        ) {
-          setLoading(true);
-          setFading(false);
-          setTargetPath(href);
+    function handleClick(event) {
+      if (
+        event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+      ) return;
 
-          requestAnimationFrame(() =>
-            window.scrollTo({ top: 0, behavior: "smooth" })
-          );
-        }
-      }
+      const link = event.target instanceof Element
+        ? event.target.closest("a[href]")
+        : null;
+      if (!link || link.hasAttribute("download")) return;
+
+      const target = link.target || document.querySelector("base[target]")?.target;
+      if (target && target.toLowerCase() !== "_self") return;
+
+      const destination = new URL(link.href, window.location.href);
+      const current = new URL(window.location.href);
+
+      // usePathname tracks path commits, not query strings or fragments.
+      // Same-document changes must not leave a loader awaiting a path change.
+      if (
+        destination.origin !== current.origin ||
+        destination.pathname === current.pathname
+      ) return;
+
+      clearTimers();
+      showTimer = setTimeout(() => setLoading(true), SHOW_DELAY_MS);
+      deadlineTimer = setTimeout(stop, MAX_DURATION_MS);
+    }
+
+    // Capture observes both native and Next links before the router handles
+    // the event. The visual indicator must never take control of the page.
+    document.addEventListener("click", handleClick, true);
+    window.addEventListener("popstate", stop);
+    window.addEventListener("pagehide", stop);
+    window.addEventListener("pageshow", stop);
+    return () => {
+      clearTimers();
+      document.removeEventListener("click", handleClick, true);
+      window.removeEventListener("popstate", stop);
+      window.removeEventListener("pagehide", stop);
+      window.removeEventListener("pageshow", stop);
     };
-
-    document.addEventListener("click", handleClick);
-    return () => document.removeEventListener("click", handleClick);
   }, [pathname]);
 
   if (!loading) return null;
 
   return (
     <Box
+      data-page-loader
+      aria-hidden="true"
       sx={{
         position: "fixed",
         top: 0,
         left: 0,
         right: 0,
-        bottom: 0,
+        height: 3,
         zIndex: 9999,
-        background:
-          "radial-gradient(235.53% 235.53% at 4.6% 4.14%, #FFFFFF 0%, #CCE6E6 33.29%, #AAD5D5 59.74%, #80C0C0 85.16%)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        backdropFilter: "blur(2px)",
-        animation: fading ? `${fadeOut} 0.2s ease-out forwards` : "none",
+        overflow: "hidden",
+        pointerEvents: "none",
+        backgroundColor: "#64748b",
+        "&::before": {
+          content: '""',
+          display: "block",
+          width: "30%",
+          height: "100%",
+          backgroundColor: "#5eead4",
+          animation: `${sweep} 1s ease-in-out infinite`,
+        },
+        "@media (prefers-reduced-motion: reduce)": {
+          "&::before": { animation: "none", width: "100%" },
+        },
       }}
-    >
-      <Box sx={{ display: "flex", gap: "16px" }}>
-        {[0, 1, 2].map((i) => (
-          <Box
-            key={i}
-            sx={{
-              width: "16px",
-              height: "16px",
-              borderRadius: "50%",
-              backgroundColor: "#09123a",
-              animation: `${bounceY} 0.6s ease-in-out infinite`,
-              animationDelay: `${i * 0.1}s`,
-            }}
-          />
-        ))}
-      </Box>
-    </Box>
+    />
   );
-};
-
-export default PageLoader;
+}

@@ -36,6 +36,8 @@ for (( attempt=0; attempt<60; attempt++ )); do
   if curl --noproxy '*' --fail --silent --max-time 2 "$TOOLSHUB_URL/tools" >/dev/null; then
     TOOLSHUB_BROWSER_ENGINE=chromium TOOLSHUB_TEST_WIDTHS=320,390,1440 "$python_bin" tests/toolshub_directory_search.py
     TOOLSHUB_BROWSER_ENGINE=webkit TOOLSHUB_TEST_WIDTHS=320,390,1440 "$python_bin" tests/toolshub_directory_search.py
+    TOOLSHUB_BROWSER_ENGINE=chromium "$python_bin" tests/toolshub_page_loader.py
+    TOOLSHUB_BROWSER_ENGINE=webkit "$python_bin" tests/toolshub_page_loader.py
     "$python_bin" tests/toolshub_pdf_startup.py
     TOOLSHUB_BROWSER_ENGINE=chromium "$python_bin" tests/toolshub_ocr_cancel.py
     TOOLSHUB_BROWSER_ENGINE=webkit "$python_bin" tests/toolshub_ocr_cancel.py

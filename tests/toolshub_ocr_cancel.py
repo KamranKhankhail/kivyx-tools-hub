@@ -65,6 +65,8 @@ def assert_stopped(frame, actual, index, start):
     return observed
 
 with TemporaryDirectory(prefix="toolshub-ocr-cancel-") as tmp, sync_playwright() as pw:
+    # Pillow 12.2 loads the PDF plugin before its internally used JPEG encoder.
+    Image.init()
     font = ImageFont.truetype("DejaVuSans.ttf", 38)
     images = []
     for i in range(3):

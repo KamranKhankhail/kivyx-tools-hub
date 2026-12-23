@@ -80,6 +80,7 @@ dialog.loaded{width:min(1450px,98vw);max-width:98vw;height:min(990px,96dvh);max-
 #delivery{background:white;padding:12px 0 16px}
 .loaded #delivery{position:sticky;bottom:0;margin-top:auto;border-top:1px solid var(--line);z-index:4}
 #go,.download{width:100%;justify-content:center;text-align:center;font-weight:600}
+#stopOcr{width:100%;min-height:44px;justify-content:center;margin-top:8px;font-weight:600}
 #status:not(:empty){font-size:14px;padding:8px 1px 0;color:#314866}
 #percent{width:100%;accent-color:#078a8d}
 #studio{min-height:0;min-width:0;display:flex;flex-direction:column;background:#e7edf3}
@@ -263,7 +264,7 @@ dialog.loaded{width:min(1450px,98vw);max-width:98vw;height:min(990px,96dvh);max-
 <div id="hint"></div><div id="files"></div>
 <section id="details" hidden><div id="totalBytes"></div><div id="filelist"></div></section>
 <section id="optionsWrap"><div id="opts"></div><label id="outputName">Save as<input id="nametag" dir="auto" maxlength="150" autocomplete="off"></label></section>
-<div id="delivery"><button class="primary" id="go">Process</button><progress id="percent" hidden></progress><div role="status" id="status"></div><div id="out"></div><select id="continue" aria-label="Use output in another tool" hidden><option value="">Continue with another tool</option></select></div>
+<div id="delivery"><button class="primary" id="go">Process</button><button type="button" id="stopOcr" hidden>Stop OCR</button><progress id="percent" aria-label="Processing progress" hidden></progress><div role="status" id="status"></div><div id="out"></div><select id="continue" aria-label="Use output in another tool" hidden><option value="">Continue with another tool</option></select></div>
 </div></div></dialog>
 
 <script src="/pdf-studio/pdf-lib.js"></script>
